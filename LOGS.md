@@ -363,3 +363,8 @@
   - Updated `ClassSessionWindow.java` action chips to **Today's Turnout**, **Eligibility Summary**, **Below 75%**, and **Subject Breakdown**.
 - **Next Session**:
   - Start Priority 5: Student Home Page with a GitHub-style attendance square grid and student insights/AI prompts.
+
+### Session Checkpoint: Student Home Page with Permanent Squares & Student AI (Nov 28, 2026)
+- **What Changed**:
+  - Updated `WebServer.java` `/dashboard` to serve as a Student Home Page featuring live attendance/75% eligibility stats, a permanent all-time GitHub-style attendance square grid from the student's first recorded day through today, and a SQLite-backed **Student AI** panel (`/api/student/ai`) with quick prompt chips and a direct `/scan` shortcut.
+- **Status**: Priority 5 complete; all core roadmap items implemented.
