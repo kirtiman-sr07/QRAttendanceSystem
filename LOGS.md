@@ -368,3 +368,9 @@
 - **What Changed**:
   - Updated `WebServer.java` `/dashboard` to serve as a Student Home Page featuring live attendance/75% eligibility stats, a permanent all-time GitHub-style attendance square grid from the student's first recorded day through today, and a SQLite-backed **Student AI** panel (`/api/student/ai`) with quick prompt chips and a direct `/scan` shortcut.
 - **Status**: Priority 5 complete; all core roadmap items implemented.
+
+### Session Checkpoint: Student Home Page with Permanent Squares & Student AI (Nov 29, 2026)
+- **What Changed**:
+  - Updated `WebServer.java` `/dashboard` with live attendance and 75% eligibility stats, a permanent GitHub-style attendance square grid across recorded check-in dates, and a SQLite-backed **Student AI** panel (`/api/student/ai`) with prompt chips and `/scan` navigation.
+  - Fixed `escapeHtml` HTML entity replacements and resolved the trailing text-block/brace issue so `WebServer.java` compiles cleanly.
+- **Status**: Priority 5 verified; core roadmap complete.

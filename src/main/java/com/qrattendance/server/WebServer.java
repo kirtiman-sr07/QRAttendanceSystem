@@ -46,7 +46,7 @@ public class WebServer {
 
         app = Javalin.create().start(8080);
 
-        // 1. Serve the Student Login Web Page (GET /login)
+        // 1. Student Login Page (GET /login)
         app.get("/login", ctx -> {
             ctx.cookie("student_session", "");
             ctx.html(
@@ -90,12 +90,13 @@ public class WebServer {
             );
         });
 
-        // 2. Handle Student Login Form Submission (POST /login)
+        // 2. Handle Student Login (POST /login)
         app.post("/login", ctx -> {
             String rollNo = ctx.formParam("roll_no");
             String password = ctx.formParam("password");
 
-            boolean isAuthenticated = DatabaseManager.authenticateStudent(rollNo, password);
+            boolean isAuthenticated = rollNo != null && password != null
+                    && DatabaseManager.authenticateStudent(rollNo, password);
             System.out.println("[LOGIN ATTEMPT] Roll: " + rollNo + " | Success: " + isAuthenticated);
 
             if (isAuthenticated) {
@@ -118,7 +119,7 @@ public class WebServer {
             }
         });
 
-        // 3. Student Home Page with Permanent GitHub-Style Squares + Student AI (GET /dashboard)
+        // 3. Student Home Page with Permanent Squares + Student AI (GET /dashboard)
         app.get("/dashboard", ctx -> {
             String studentSession = ctx.cookie("student_session");
             if (studentSession == null || studentSession.isEmpty()) {
@@ -179,7 +180,7 @@ public class WebServer {
                     "        <p class='muted'>Permanent Attendance History & Personal Insights</p>" +
                     "      </div>" +
                     "      <div class='btn-group'>" +
-                    "        <a href='/scan' class='btn'>📸 Scan Live QR</a>" +
+                    "        <a href='/scan' class='btn'>Scan Live QR</a>" +
                     "        <a href='/login' class='btn btn-outline'>Sign Out</a>" +
                     "      </div>" +
                     "    </div>" +
@@ -285,7 +286,7 @@ public class WebServer {
                     "        <form id='attendanceForm' action='/submit-attendance' method='POST' style='display:none;'>" +
                     "            <input type='hidden' id='qrToken' name='qrToken'>" +
                     "        </form>" +
-                    "        <a href='/dashboard' class='btn-back'>← Back to Student Home</a>" +
+                    "        <a href='/dashboard' class='btn-back'>Back to Student Home</a>" +
                     "    </div>" +
                     "    <script>" +
                     "        const statusEl = document.getElementById('status');" +
@@ -308,7 +309,7 @@ public class WebServer {
                     "            { facingMode: 'environment' }," +
                     "            { fps: 10, qrbox: { width: 240, height: 240 } }," +
                     "            onScanSuccess," +
-                    "            (errorMessage) => { /* ignore per-frame scan misses */ }" +
+                    "            (errorMessage) => { }" +
                     "        ).then(() => {" +
                     "            statusEl.innerText = 'Camera active. Align QR code inside the box.';" +
                     "        }).catch(err => {" +
@@ -322,7 +323,7 @@ public class WebServer {
             ctx.html(htmlPage);
         });
 
-        // 5. Handle Auto-Submitted QR Payload with Duplicate Prevention (POST /submit-attendance)
+        // 5. Handle QR Submission with Duplicate Prevention (POST /submit-attendance)
         app.post("/submit-attendance", ctx -> {
             String rollNumber = ctx.cookie("student_session");
             if (rollNumber == null || rollNumber.isEmpty()) {
@@ -341,7 +342,7 @@ public class WebServer {
                 System.out.println("[ATTENDANCE REJECTED] Roll: " + rollNumber + " | Reason: Invalid or expired token");
                 heading = "Check-In Failed";
                 textColor = "#c0392b";
-                message = "QR code expired (>30s limit), invalid secret, or no active class session.";
+                message = "QR code expired, invalid secret, or no active class session.";
             } else {
                 DatabaseManager.LogStatus logResult = DatabaseManager.addAttendanceLog(
                         activeSessionId, rollNumber, "PRESENT", LocalDateTime.now().toString()
@@ -466,7 +467,6 @@ public class WebServer {
         return stats;
     }
 
-    // Permanent history from earliest recorded attendance day through today
     private static String buildPermanentSquaresHtml(StudentStats stats) {
         LocalDate today = LocalDate.now();
         LocalDate start;
@@ -538,7 +538,6 @@ public class WebServer {
             return sb.toString().trim();
         }
 
-        // Default: 75% eligibility check
         int neededFor75 = classesNeededForTarget(s.attendedClasses, s.totalRecordedClasses, 0.75);
         String standing = s.attendancePct >= 75.0
                 ? "Eligible (>= 75.0% threshold)"
@@ -557,7 +556,6 @@ public class WebServer {
         if (currentRatio >= targetRatio) {
             return 0;
         }
-        // Solve (attended + x) / (total + x) >= targetRatio
         double numerator = (targetRatio * total) - attended;
         double denominator = 1.0 - targetRatio;
         if (denominator <= 0.0) {
@@ -568,11 +566,11 @@ public class WebServer {
 
     private static String escapeHtml(String s) {
         if (s == null) return "";
-        return s.replace("&", "&")
-                .replace("<", "<")
-                .replace(">", ">")
-                .replace("\"", """)
-                .replace("'", "'");
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     public static void stopServer() {
