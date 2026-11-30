@@ -83,6 +83,9 @@ public class WebServer {
                             "                <input type='password' id='password' name='password' placeholder='Enter password' required>" +
                             "            </div>" +
                             "            <button type='submit'>Sign In</button>" +
+                            "            <div style='margin-top:12px;text-align:center;'>" +
+                            "                <button type='submit' formaction='/forgot-password' formnovalidate style='background:none;color:#475569;font-size:13px;font-weight:600;padding:6px;'>Forgot Password? Request HOD Reset</button>" +
+                            "            </div>" +
                             "        </form>" +
                             "    </div>" +
                             "</body>" +
@@ -117,6 +120,25 @@ public class WebServer {
                                 "</div></body></html>"
                 );
             }
+        });
+
+        // 2B. Student Forgot Password Request (POST /forgot-password)
+        app.post("/forgot-password", ctx -> {
+            String rollNo = ctx.formParam("roll_no");
+            String note = ctx.formParam("note");
+            boolean ok = DatabaseManager.submitPasswordResetRequest(
+                    "STUDENT",
+                    rollNo,
+                    (note == null || note.trim().isEmpty()) ? "Requested via Student Portal" : note.trim()
+            );
+            ctx.html(
+                    "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width, initial-scale=1.0'>" +
+                            "<style>body{font-family:sans-serif;background:#f4f7f6;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;}" +
+                            ".card{background:#fff;padding:26px;border-radius:12px;max-width:360px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,0.08);}</style></head>" +
+                            "<body><div class='card'><h3>" + (ok ? "Reset Request Submitted" : "Request Failed") + "</h3>" +
+                            "<p>" + (ok ? "Your HOD / Admin will issue a temporary password." : "Please provide a valid Roll Number.") + "</p>" +
+                            "<a href='/login'>Back to Login</a></div></body></html>"
+            );
         });
 
         // 3. Student Home Page with Permanent Squares + Student AI (GET /dashboard)

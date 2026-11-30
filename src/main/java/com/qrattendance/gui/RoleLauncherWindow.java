@@ -7,13 +7,20 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.net.URL;
+import java.util.Optional;
 
 public class RoleLauncherWindow extends Application {
 
@@ -45,16 +52,7 @@ public class RoleLauncherWindow extends Application {
         Label infoLabel = new Label("Embedded server active on port 8080");
         infoLabel.getStyleClass().add("muted-label");
 
-        teacherBtn.setOnAction(e -> {
-            try {
-                Stage teacherStage = new Stage();
-                new ClassSessionWindow().start(teacherStage);
-                primaryStage.close();
-            } catch (Exception ex) {
-                infoLabel.setStyle("-fx-text-fill: #dc2626;");
-                infoLabel.setText("Failed to open Teacher Portal: " + ex.getMessage());
-            }
-        });
+        teacherBtn.setOnAction(e -> openTeacherLoginGate(primaryStage, infoLabel));
 
         hodBtn.setOnAction(e -> HodAdminWindow.openLoginWindow());
 
@@ -92,6 +90,87 @@ public class RoleLauncherWindow extends Application {
 
         primaryStage.setScene(scene);
         primaryStage.show();
+    }
+
+    private void openTeacherLoginGate(Stage primaryStage, Label infoLabel) {
+        Dialog<DatabaseManager.TeacherInfo> dialog = new Dialog<>();
+        dialog.setTitle("Faculty Sign-In Required");
+        dialog.setHeaderText("Authenticate with your Teacher ID to access the session portal.");
+
+        ButtonType signInType = new ButtonType("Sign In", ButtonBar.ButtonData.OK_DONE);
+        ButtonType forgotType = new ButtonType("Forgot Password?", ButtonBar.ButtonData.OTHER);
+        dialog.getDialogPane().getButtonTypes().addAll(signInType, forgotType, ButtonType.CANCEL);
+
+        TextField teacherIdField = new TextField();
+        teacherIdField.setPromptText("Teacher ID (e.g., TCH001)");
+
+        PasswordField passwordField = new PasswordField();
+        passwordField.setPromptText("Enter password");
+
+        Label feedbackLabel = new Label();
+        feedbackLabel.setStyle("-fx-text-fill: #dc2626;");
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(16));
+        grid.add(new Label("Teacher ID:"), 0, 0);
+        grid.add(teacherIdField, 1, 0);
+        grid.add(new Label("Password:"), 0, 1);
+        grid.add(passwordField, 1, 1);
+        grid.add(feedbackLabel, 0, 2, 2, 1);
+
+        dialog.getDialogPane().setContent(grid);
+
+        Button signInBtn = (Button) dialog.getDialogPane().lookupButton(signInType);
+        Button forgotBtn = (Button) dialog.getDialogPane().lookupButton(forgotType);
+
+        forgotBtn.addEventFilter(javafx.event.ActionEvent.ACTION, evt -> {
+            evt.consume();
+            String id = teacherIdField.getText().trim();
+            if (id.isEmpty()) {
+                feedbackLabel.setStyle("-fx-text-fill: #dc2626;");
+                feedbackLabel.setText("Enter your Teacher ID first to request a password reset.");
+                return;
+            }
+            boolean queued = DatabaseManager.submitPasswordResetRequest(
+                    "TEACHER", id, "Requested via Faculty Sign-In portal"
+            );
+            if (queued) {
+                feedbackLabel.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                feedbackLabel.setText("Reset request sent to HOD / Admin for " + id.toUpperCase() + ".");
+            } else {
+                feedbackLabel.setStyle("-fx-text-fill: #dc2626;");
+                feedbackLabel.setText("Could not submit reset request.");
+            }
+        });
+
+        signInBtn.addEventFilter(javafx.event.ActionEvent.ACTION, evt -> {
+            String id = teacherIdField.getText().trim();
+            String pass = passwordField.getText();
+            DatabaseManager.TeacherInfo teacher = DatabaseManager.authenticateTeacherProfile(id, pass);
+            if (teacher == null) {
+                evt.consume();
+                feedbackLabel.setStyle("-fx-text-fill: #dc2626;");
+                feedbackLabel.setText("Invalid Teacher ID or password.");
+            } else {
+                dialog.setResult(teacher);
+            }
+        });
+
+        dialog.setResultConverter(btn -> null);
+
+        Optional<DatabaseManager.TeacherInfo> result = dialog.showAndWait();
+        result.ifPresent(teacher -> {
+            try {
+                Stage teacherStage = new Stage();
+                new ClassSessionWindow(teacher).start(teacherStage);
+                primaryStage.close();
+            } catch (Exception ex) {
+                infoLabel.setStyle("-fx-text-fill: #dc2626;");
+                infoLabel.setText("Failed to open Teacher Portal: " + ex.getMessage());
+            }
+        });
     }
 
     @Override

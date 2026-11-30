@@ -7,10 +7,12 @@ import com.qrattendance.server.WebServer;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
@@ -34,11 +36,24 @@ import java.io.IOException;
 import java.net.URL;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
 
 public class ClassSessionWindow extends Application {
 
+    private final DatabaseManager.TeacherInfo authenticatedTeacher;
     private Timeline qrTimeline;
     private int timeLeft = 15;
+
+    public ClassSessionWindow() {
+        this(new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "Computer Applications"));
+    }
+
+    public ClassSessionWindow(DatabaseManager.TeacherInfo authenticatedTeacher) {
+        this.authenticatedTeacher = (authenticatedTeacher != null)
+                ? authenticatedTeacher
+                : new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "Computer Applications");
+    }
 
     @Override
     public void start(Stage primaryStage) {
@@ -54,7 +69,8 @@ public class ClassSessionWindow extends Application {
         Label brandTitle = new Label("QRAttendance");
         brandTitle.getStyleClass().add("app-title");
 
-        Label brandSub = new Label("Teacher Portal  •  Port 8080 Active");
+        Label brandSub = new Label("Teacher: " + authenticatedTeacher.name
+                + " (" + authenticatedTeacher.teacherId + " • " + authenticatedTeacher.department + ")  •  Port 8080 Active");
         brandSub.getStyleClass().add("app-subtitle");
 
         VBox brandBox = new VBox(2, brandTitle, brandSub);
@@ -79,6 +95,31 @@ public class ClassSessionWindow extends Application {
 
         Label sessionHint = new Label("Start a lecture to generate a rotating 15-second anti-proxy QR code.");
         sessionHint.getStyleClass().add("muted-label");
+
+        List<String> deptList = DatabaseManager.getAllDepartments();
+        ComboBox<String> deptCombo = new ComboBox<>(FXCollections.observableArrayList(deptList));
+        String defaultDept = (authenticatedTeacher.department != null && !authenticatedTeacher.department.isBlank())
+                ? authenticatedTeacher.department.trim().toUpperCase(Locale.ROOT)
+                : "BCA";
+        if (!deptCombo.getItems().contains(defaultDept)) {
+            deptCombo.getItems().add(defaultDept);
+        }
+        deptCombo.setValue(defaultDept);
+
+        TextField sectionField = new TextField(defaultDept + "-2026-A");
+        sectionField.setPromptText("Class / Section (e.g., BCA-2026-A)");
+        sectionField.getStyleClass().add("text-field");
+        HBox.setHgrow(sectionField, Priority.ALWAYS);
+
+        deptCombo.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (newVal != null && (sectionField.getText().trim().isEmpty()
+                    || (oldVal != null && sectionField.getText().trim().equalsIgnoreCase(oldVal + "-2026-A")))) {
+                sectionField.setText(newVal + "-2026-A");
+            }
+        });
+
+        HBox scopeRow = new HBox(8, deptCombo, sectionField);
+        scopeRow.setAlignment(Pos.CENTER_LEFT);
 
         TextField subjectField = new TextField();
         subjectField.setPromptText("Subject Code (e.g., JAVA_101)");
@@ -167,6 +208,7 @@ public class ClassSessionWindow extends Application {
                 12,
                 sessionTitle,
                 sessionHint,
+                scopeRow,
                 subjectField,
                 secretRow,
                 sessionActionRow,
@@ -258,7 +300,18 @@ public class ClassSessionWindow extends Application {
                 eyeToggle.fire();
             }
 
-            final int sessionId = DatabaseManager.createClassSession(subject, "Instructor", LocalDateTime.now().toString());
+            final String chosenDept = deptCombo.getValue();
+            final String chosenSection = sectionField.getText().trim().isEmpty()
+                    ? chosenDept + "-2026-A"
+                    : sectionField.getText().trim().toUpperCase(Locale.ROOT);
+
+            final int sessionId = DatabaseManager.createClassSession(
+                    subject,
+                    authenticatedTeacher.name,
+                    chosenDept,
+                    chosenSection,
+                    LocalDateTime.now().toString()
+            );
             final String todayDate = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
             final int dailyPeriod = DatabaseManager.getDailySessionNumber(todayDate);
             WebServer.setSessionCredentials(sessionId, subject, secretWord);
@@ -277,7 +330,7 @@ public class ClassSessionWindow extends Application {
                 try (FileInputStream fileInputStream = new FileInputStream(outputPath)) {
                     qrImageView.setImage(new Image(fileInputStream));
                     statusLabel.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
-                    statusLabel.setText(todayDate + " • Period #" + dailyPeriod + " (Session #" + sessionId + " • " + subject + ") • Refreshed " + timestamp.substring(11));
+                    statusLabel.setText(todayDate + " • Period #" + dailyPeriod + " (Session #" + sessionId + " • " + chosenDept + " / " + chosenSection + " • " + subject + ") • Refreshed " + timestamp.substring(11));
                 } catch (IOException ex) {
                     statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
                     statusLabel.setText("Error loading QR image: " + ex.getMessage());

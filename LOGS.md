@@ -374,3 +374,18 @@
   - Updated `WebServer.java` `/dashboard` with live attendance and 75% eligibility stats, a permanent GitHub-style attendance square grid across recorded check-in dates, and a SQLite-backed **Student AI** panel (`/api/student/ai`) with prompt chips and `/scan` navigation.
   - Fixed `escapeHtml` HTML entity replacements and resolved the trailing text-block/brace issue so `WebServer.java` compiles cleanly.
 - **Status**: Priority 5 verified; core roadmap complete.
+
+### Session Checkpoint: Priority 6 Auth & Password Recovery (Nov 29, 2026)
+- **What Changed**:
+  - Added salted SHA-256 password hashing/verification (`hashPassword`, `verifyPassword`) and `password_reset_requests` workflow in `DatabaseManager.java`.
+  - Added a mandatory Faculty Sign-In gate with a **Forgot Password?** request option in `RoleLauncherWindow.java` and passed authenticated teacher details into `ClassSessionWindow.java`.
+  - Added a **Password Reset Requests** tab in `HodAdminWindow.java` so the HOD can issue temporary passwords and resolve tickets.
+  - Added Student **Forgot Password?** reset request handling (`POST /forgot-password`) on `/login` in `WebServer.java` and fixed `escapeHtml` / trailing block issues.
+- **Status**: Priority 6 wired; ready for Priority 7 (Multi-Department & Class/Section Data Model for BCA, BBA, EC).
+
+### Session Checkpoint: Priority 7 Multi-Department & Class/Section Data Model (Nov 30, 2026)
+- **What Changed**:
+  - Migrated `students` and `classes` in `DatabaseManager.java` to include `department` and `class_section` (`BCA`, `BBA`, `EC` and `<DEPT>-2026-A`), backfilled existing rows, and seeded cross-department test accounts (`BCA2026001`, `BBA2026001`, `EC2026001`; `TCH001`–`TCH003`).
+  - Added `getAllDepartments()`, `getClassSectionsForDepartment(...)`, and `getStudentsByScope(...)` helpers.
+  - Added Department and Class/Section fields on user creation and log filtering in `HodAdminWindow.java`, plus Department/Section selection on session launch in `ClassSessionWindow.java`.
+- **Status**: Priority 7 wired; ready for Priority 8 (Faculty Home Dashboard & Multi-Scope Student Directory).

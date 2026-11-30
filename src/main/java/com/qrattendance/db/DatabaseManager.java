@@ -1,5 +1,9 @@
 package com.qrattendance.db;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -7,9 +11,15 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 public class DatabaseManager {
     private static final String URL = "jdbc:sqlite:attendance.db";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     public enum LogStatus {
         SUCCESS,
@@ -17,24 +27,93 @@ public class DatabaseManager {
         ERROR
     }
 
+    public static class TeacherInfo {
+        public final String teacherId;
+        public final String name;
+        public final String department;
+
+        public TeacherInfo(String teacherId, String name, String department) {
+            this.teacherId = teacherId;
+            this.name = name;
+            this.department = department;
+        }
+    }
+
+    public static class StudentProfile {
+        public final String rollNo;
+        public final String name;
+        public final String email;
+        public final String department;
+        public final String classSection;
+
+        public StudentProfile(String rollNo, String name, String email, String department, String classSection) {
+            this.rollNo = rollNo;
+            this.name = name;
+            this.email = email;
+            this.department = department;
+            this.classSection = classSection;
+        }
+    }
+
+    public static class PasswordResetRequest {
+        public final int requestId;
+        public final String role;
+        public final String accountId;
+        public final String note;
+        public final String status;
+        public final String requestedAt;
+        public final String resolvedAt;
+
+        public PasswordResetRequest(
+                int requestId,
+                String role,
+                String accountId,
+                String note,
+                String status,
+                String requestedAt,
+                String resolvedAt
+        ) {
+            this.requestId = requestId;
+            this.role = role;
+            this.accountId = accountId;
+            this.note = note;
+            this.status = status;
+            this.requestedAt = requestedAt;
+            this.resolvedAt = resolvedAt;
+        }
+    }
+
     public static void initializeDatabase() {
         try (Connection conn = DriverManager.getConnection(URL);
              Statement stmt = conn.createStatement()) {
 
-            // 1. Students table
+            // 1. Students table (with department & class_section)
             String studentsSql = "CREATE TABLE IF NOT EXISTS students (" +
                     "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                     "roll_no TEXT UNIQUE NOT NULL, " +
                     "name TEXT NOT NULL, " +
                     "email TEXT NOT NULL, " +
+                    "department TEXT NOT NULL DEFAULT 'BCA', " +
+                    "class_section TEXT NOT NULL DEFAULT 'BCA-2026-A', " +
                     "password_hash TEXT NOT NULL" +
                     ");";
             stmt.execute(studentsSql);
 
-            // Seed default test student (Roll: BCA2026001, Pass: password123)
-            String seedStudent = "INSERT OR IGNORE INTO students (roll_no, name, email, password_hash) " +
-                    "VALUES ('BCA2026001', 'Kirtiman Student', 'kirtiman@student.com', 'password123');";
-            stmt.execute(seedStudent);
+            // Safe migration for pre-existing attendance.db files
+            ensureColumnExists(conn, "students", "department", "TEXT NOT NULL DEFAULT 'BCA'");
+            ensureColumnExists(conn, "students", "class_section", "TEXT NOT NULL DEFAULT 'BCA-2026-A'");
+
+            // Backfill any blank legacy rows
+            stmt.execute("UPDATE students SET department = 'BCA' WHERE department IS NULL OR TRIM(department) = '';");
+            stmt.execute("UPDATE students SET class_section = 'BCA-2026-A' WHERE class_section IS NULL OR TRIM(class_section) = '';");
+
+            // Seed default multi-department students (BCA, BBA, EC)
+            stmt.execute("INSERT OR IGNORE INTO students (roll_no, name, email, department, class_section, password_hash) " +
+                    "VALUES ('BCA2026001', 'Kirtiman Student', 'kirtiman@student.com', 'BCA', 'BCA-2026-A', 'password123');");
+            stmt.execute("INSERT OR IGNORE INTO students (roll_no, name, email, department, class_section, password_hash) " +
+                    "VALUES ('BBA2026001', 'Ananya Nair', 'ananya.bba@student.com', 'BBA', 'BBA-2026-A', 'password123');");
+            stmt.execute("INSERT OR IGNORE INTO students (roll_no, name, email, department, class_section, password_hash) " +
+                    "VALUES ('EC2026001', 'Rahul Menon', 'rahul.ec@student.com', 'EC', 'EC-2026-A', 'password123');");
 
             // 1B. Teachers table
             String teachersSql = "CREATE TABLE IF NOT EXISTS teachers (" +
@@ -46,19 +125,30 @@ public class DatabaseManager {
                     ");";
             stmt.execute(teachersSql);
 
-            // Seed default faculty account (ID: TCH001, Pass: teach123)
-            String seedTeacher = "INSERT OR IGNORE INTO teachers (teacher_id, name, department, password_hash) " +
-                    "VALUES ('TCH001', 'Faculty Instructor', 'Computer Applications', 'teach123');";
-            stmt.execute(seedTeacher);
+            // Normalize legacy department label & seed default multi-department faculty
+            stmt.execute("UPDATE teachers SET department = 'BCA' WHERE department = 'Computer Applications';");
+            stmt.execute("INSERT OR IGNORE INTO teachers (teacher_id, name, department, password_hash) " +
+                    "VALUES ('TCH001', 'Faculty Instructor', 'BCA', 'teach123');");
+            stmt.execute("INSERT OR IGNORE INTO teachers (teacher_id, name, department, password_hash) " +
+                    "VALUES ('TCH002', 'Meera Krishnan', 'BBA', 'teach123');");
+            stmt.execute("INSERT OR IGNORE INTO teachers (teacher_id, name, department, password_hash) " +
+                    "VALUES ('TCH003', 'Arjun Varma', 'EC', 'teach123');");
 
-            // 2. Classes / Sessions Table
+            // 2. Classes / Sessions Table (with department & class_section)
             String classesSql = "CREATE TABLE IF NOT EXISTS classes (" +
                     "class_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                     "subject_name TEXT, " +
                     "teacher_name TEXT, " +
+                    "department TEXT NOT NULL DEFAULT 'BCA', " +
+                    "class_section TEXT NOT NULL DEFAULT 'BCA-2026-A', " +
                     "date_time TEXT" +
                     ");";
             stmt.execute(classesSql);
+
+            ensureColumnExists(conn, "classes", "department", "TEXT NOT NULL DEFAULT 'BCA'");
+            ensureColumnExists(conn, "classes", "class_section", "TEXT NOT NULL DEFAULT 'BCA-2026-A'");
+            stmt.execute("UPDATE classes SET department = 'BCA' WHERE department IS NULL OR TRIM(department) = '';");
+            stmt.execute("UPDATE classes SET class_section = 'BCA-2026-A' WHERE class_section IS NULL OR TRIM(class_section) = '';");
 
             // 3. Attendance Logs Table with strict UNIQUE(class_id, student_roll_no) anti-duplicate constraint
             String logsSql = "CREATE TABLE IF NOT EXISTS attendance_logs (" +
@@ -71,11 +161,9 @@ public class DatabaseManager {
                     ");";
             stmt.execute(logsSql);
 
-            // Clean up any pre-existing duplicate rows from earlier test runs before locking the unique index
             stmt.execute("DELETE FROM attendance_logs WHERE log_id NOT IN (" +
                     "SELECT MIN(log_id) FROM attendance_logs GROUP BY class_id, student_roll_no);");
 
-            // Enforce unique index on (class_id, student_roll_no)
             stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_session_student " +
                     "ON attendance_logs(class_id, student_roll_no);");
 
@@ -92,29 +180,131 @@ public class DatabaseManager {
                     ");";
             stmt.execute(auditSql);
 
-            System.out.println("[DB] Database and all core tables (including teachers and audit log) initialized!");
+            // 5. Password Reset Requests Table for Student/Teacher recovery & HOD approval
+            String resetSql = "CREATE TABLE IF NOT EXISTS password_reset_requests (" +
+                    "request_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "role TEXT NOT NULL, " +
+                    "account_id TEXT NOT NULL, " +
+                    "note TEXT NOT NULL, " +
+                    "status TEXT NOT NULL DEFAULT 'PENDING', " +
+                    "requested_at TEXT NOT NULL, " +
+                    "resolved_at TEXT" +
+                    ");";
+            stmt.execute(resetSql);
+
+            System.out.println("[DB] Database initialized with multi-department (BCA, BBA, EC) & class/section schema!");
 
         } catch (SQLException e) {
             System.out.println("[DB ERROR] Error initializing database: " + e.getMessage());
         }
     }
 
-    // Create a new class session row and return its generated class_id
+    private static void ensureColumnExists(Connection conn, String tableName, String columnName, String columnDefinition) {
+        String pragma = "PRAGMA table_info(" + tableName + ")";
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(pragma)) {
+            while (rs.next()) {
+                if (columnName.equalsIgnoreCase(rs.getString("name"))) {
+                    return;
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB WARN] Could not inspect table " + tableName + ": " + e.getMessage());
+        }
+
+        try (Statement alter = conn.createStatement()) {
+            alter.execute("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + columnDefinition + ";");
+            System.out.println("[DB MIGRATION] Added column " + tableName + "." + columnName);
+        } catch (SQLException e) {
+            System.out.println("[DB WARN] Column add skipped for " + tableName + "." + columnName + ": " + e.getMessage());
+        }
+    }
+
+    // Generate salted SHA-256 string formatted as "<saltHex>:<hashHex>"
+    public static String hashPassword(String plainPassword) {
+        if (plainPassword == null) {
+            throw new IllegalArgumentException("Password cannot be null");
+        }
+        byte[] salt = new byte[16];
+        SECURE_RANDOM.nextBytes(salt);
+        String saltHex = toHex(salt);
+        String hashHex = sha256Hex(saltHex + ":" + plainPassword);
+        return saltHex + ":" + hashHex;
+    }
+
+    // Verify against salted "<saltHex>:<hashHex>" or legacy seeded plaintext
+    public static boolean verifyPassword(String candidatePassword, String storedHash) {
+        if (candidatePassword == null || storedHash == null) {
+            return false;
+        }
+        int colonIdx = storedHash.indexOf(':');
+        if (colonIdx > 0 && colonIdx < storedHash.length() - 1) {
+            String saltHex = storedHash.substring(0, colonIdx);
+            String expectedHashHex = storedHash.substring(colonIdx + 1);
+            String actualHashHex = sha256Hex(saltHex + ":" + candidatePassword);
+            return MessageDigest.isEqual(
+                    expectedHashHex.getBytes(StandardCharsets.UTF_8),
+                    actualHashHex.getBytes(StandardCharsets.UTF_8)
+            );
+        }
+        return storedHash.equals(candidatePassword);
+    }
+
+    private static String sha256Hex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            return toHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            sb.append(String.format(Locale.ROOT, "%02x", b));
+        }
+        return sb.toString();
+    }
+
+    // Create a new class session row (default BCA / BCA-2026-A overload for compatibility)
     public static int createClassSession(String subjectName, String teacherName, String dateTime) {
-        String sql = "INSERT INTO classes (subject_name, teacher_name, date_time) VALUES (?, ?, ?)";
+        return createClassSession(subjectName, teacherName, "BCA", "BCA-2026-A", dateTime);
+    }
+
+    // Create a new class session row tagged with department & class_section
+    public static int createClassSession(
+            String subjectName,
+            String teacherName,
+            String department,
+            String classSection,
+            String dateTime
+    ) {
+        String cleanDept = (department == null || department.trim().isEmpty())
+                ? "BCA"
+                : department.trim().toUpperCase(Locale.ROOT);
+        String cleanSection = (classSection == null || classSection.trim().isEmpty())
+                ? cleanDept + "-2026-A"
+                : classSection.trim().toUpperCase(Locale.ROOT);
+
+        String sql = "INSERT INTO classes (subject_name, teacher_name, department, class_section, date_time) " +
+                "VALUES (?, ?, ?, ?, ?)";
 
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             pstmt.setString(1, subjectName);
             pstmt.setString(2, teacherName);
-            pstmt.setString(3, dateTime);
+            pstmt.setString(3, cleanDept);
+            pstmt.setString(4, cleanSection);
+            pstmt.setString(5, dateTime);
             pstmt.executeUpdate();
 
             try (ResultSet keys = pstmt.getGeneratedKeys()) {
                 if (keys.next()) {
                     int sessionId = keys.getInt(1);
-                    System.out.println("[DB] Created new class session ID: " + sessionId + " (" + subjectName + ")");
+                    System.out.println("[DB] Created session ID: " + sessionId + " (" + cleanDept + " / " + cleanSection + " • " + subjectName + ")");
                     return sessionId;
                 }
             }
@@ -143,16 +333,22 @@ public class DatabaseManager {
 
     // Authenticate student login credentials
     public static boolean authenticateStudent(String rollNo, String password) {
-        String sql = "SELECT * FROM students WHERE roll_no = ? AND password_hash = ?";
+        if (rollNo == null || password == null) {
+            return false;
+        }
+        String sql = "SELECT password_hash FROM students WHERE UPPER(roll_no) = ?";
 
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            pstmt.setString(1, rollNo.trim());
-            pstmt.setString(2, password.trim());
+            pstmt.setString(1, rollNo.trim().toUpperCase(Locale.ROOT));
 
             try (ResultSet rs = pstmt.executeQuery()) {
-                return rs.next();
+                if (rs.next()) {
+                    String storedHash = rs.getString("password_hash");
+                    return verifyPassword(password.trim(), storedHash);
+                }
+                return false;
             }
 
         } catch (SQLException e) {
@@ -162,13 +358,38 @@ public class DatabaseManager {
     }
 
     public static boolean registerStudent(String rollNo, String name, String email, String password) {
-        String sql = "INSERT INTO students (roll_no, name, email, password_hash) VALUES (?, ?, ?, ?)";
+        return registerStudent(rollNo, name, email, "BCA", "BCA-2026-A", password);
+    }
+
+    public static boolean registerStudent(
+            String rollNo,
+            String name,
+            String email,
+            String department,
+            String classSection,
+            String password
+    ) {
+        if (rollNo == null || name == null || email == null || password == null
+                || rollNo.trim().isEmpty() || name.trim().isEmpty() || password.trim().isEmpty()) {
+            return false;
+        }
+        String cleanDept = (department == null || department.trim().isEmpty())
+                ? "BCA"
+                : department.trim().toUpperCase(Locale.ROOT);
+        String cleanSection = (classSection == null || classSection.trim().isEmpty())
+                ? cleanDept + "-2026-A"
+                : classSection.trim().toUpperCase(Locale.ROOT);
+
+        String sql = "INSERT INTO students (roll_no, name, email, department, class_section, password_hash) " +
+                "VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, rollNo.trim().toUpperCase());
+            pstmt.setString(1, rollNo.trim().toUpperCase(Locale.ROOT));
             pstmt.setString(2, name.trim());
             pstmt.setString(3, email.trim());
-            pstmt.setString(4, password.trim());
+            pstmt.setString(4, cleanDept);
+            pstmt.setString(5, cleanSection);
+            pstmt.setString(6, hashPassword(password.trim()));
             pstmt.executeUpdate();
             return true;
         } catch (SQLException e) {
@@ -178,13 +399,17 @@ public class DatabaseManager {
     }
 
     public static boolean registerTeacher(String teacherId, String name, String department, String password) {
+        if (teacherId == null || name == null || department == null || password == null
+                || teacherId.trim().isEmpty() || name.trim().isEmpty() || password.trim().isEmpty()) {
+            return false;
+        }
         String sql = "INSERT INTO teachers (teacher_id, name, department, password_hash) VALUES (?, ?, ?, ?)";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, teacherId.trim().toUpperCase());
+            pstmt.setString(1, teacherId.trim().toUpperCase(Locale.ROOT));
             pstmt.setString(2, name.trim());
-            pstmt.setString(3, department.trim());
-            pstmt.setString(4, password.trim());
+            pstmt.setString(3, department.trim().toUpperCase(Locale.ROOT));
+            pstmt.setString(4, hashPassword(password.trim()));
             pstmt.executeUpdate();
             return true;
         } catch (SQLException e) {
@@ -193,21 +418,244 @@ public class DatabaseManager {
         }
     }
 
+    public static List<String> getAllDepartments() {
+        Set<String> depts = new LinkedHashSet<>();
+        depts.add("BCA");
+        depts.add("BBA");
+        depts.add("EC");
+
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement st = conn.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT DISTINCT UPPER(TRIM(department)) AS d FROM students WHERE department IS NOT NULL AND TRIM(department) <> ''")) {
+                while (rs.next()) {
+                    depts.add(rs.getString("d"));
+                }
+            }
+            try (ResultSet rs = st.executeQuery("SELECT DISTINCT UPPER(TRIM(department)) AS d FROM teachers WHERE department IS NOT NULL AND TRIM(department) <> ''")) {
+                while (rs.next()) {
+                    depts.add(rs.getString("d"));
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to list departments: " + e.getMessage());
+        }
+        return new ArrayList<>(depts);
+    }
+
+    public static List<String> getClassSectionsForDepartment(String department) {
+        Set<String> sections = new LinkedHashSet<>();
+        String cleanDept = (department == null || department.trim().isEmpty())
+                ? "BCA"
+                : department.trim().toUpperCase(Locale.ROOT);
+        sections.add(cleanDept + "-2026-A");
+
+        String sql = "SELECT DISTINCT UPPER(TRIM(class_section)) AS sec FROM students " +
+                "WHERE UPPER(TRIM(department)) = ? AND class_section IS NOT NULL AND TRIM(class_section) <> '' " +
+                "ORDER BY sec ASC";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, cleanDept);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    sections.add(rs.getString("sec"));
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to list class sections: " + e.getMessage());
+        }
+        return new ArrayList<>(sections);
+    }
+
+    public static List<StudentProfile> getStudentsByScope(String departmentFilter, String sectionFilter, String searchFilter) {
+        List<StudentProfile> list = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT roll_no, name, email, COALESCE(department, 'BCA') AS department, " +
+                        "COALESCE(class_section, 'BCA-2026-A') AS class_section " +
+                        "FROM students WHERE 1=1 "
+        );
+        List<String> params = new ArrayList<>();
+
+        if (departmentFilter != null && !departmentFilter.trim().isEmpty()
+                && !"ALL".equalsIgnoreCase(departmentFilter.trim())) {
+            sql.append("AND UPPER(TRIM(department)) = ? ");
+            params.add(departmentFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        if (sectionFilter != null && !sectionFilter.trim().isEmpty()
+                && !"ALL".equalsIgnoreCase(sectionFilter.trim())) {
+            sql.append("AND UPPER(TRIM(class_section)) = ? ");
+            params.add(sectionFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        if (searchFilter != null && !searchFilter.trim().isEmpty()) {
+            sql.append("AND (UPPER(roll_no) LIKE ? OR UPPER(name) LIKE ?) ");
+            String q = "%" + searchFilter.trim().toUpperCase(Locale.ROOT) + "%";
+            params.add(q);
+            params.add(q);
+        }
+        sql.append("ORDER BY department ASC, class_section ASC, roll_no ASC");
+
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setString(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(new StudentProfile(
+                            rs.getString("roll_no"),
+                            rs.getString("name"),
+                            rs.getString("email"),
+                            rs.getString("department"),
+                            rs.getString("class_section")
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to query scoped students: " + e.getMessage());
+        }
+        return list;
+    }
+
     public static String authenticateTeacher(String teacherId, String password) {
-        String sql = "SELECT name FROM teachers WHERE teacher_id = ? AND password_hash = ?";
+        TeacherInfo info = authenticateTeacherProfile(teacherId, password);
+        return info != null ? info.name : null;
+    }
+
+    public static TeacherInfo authenticateTeacherProfile(String teacherId, String password) {
+        if (teacherId == null || password == null) {
+            return null;
+        }
+        String sql = "SELECT teacher_id, name, department, password_hash FROM teachers WHERE UPPER(teacher_id) = ?";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, teacherId.trim().toUpperCase());
-            pstmt.setString(2, password.trim());
+            pstmt.setString(1, teacherId.trim().toUpperCase(Locale.ROOT));
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getString("name");
+                    String storedHash = rs.getString("password_hash");
+                    if (verifyPassword(password.trim(), storedHash)) {
+                        return new TeacherInfo(
+                                rs.getString("teacher_id"),
+                                rs.getString("name"),
+                                rs.getString("department")
+                        );
+                    }
                 }
             }
         } catch (SQLException e) {
             System.out.println("[DB ERROR] Teacher authentication failed: " + e.getMessage());
         }
         return null;
+    }
+
+    public static boolean submitPasswordResetRequest(String role, String accountId, String note) {
+        if (role == null || accountId == null || role.trim().isEmpty() || accountId.trim().isEmpty()) {
+            return false;
+        }
+        String cleanRole = role.trim().toUpperCase(Locale.ROOT);
+        String cleanAccount = accountId.trim().toUpperCase(Locale.ROOT);
+        String cleanNote = (note == null || note.trim().isEmpty())
+                ? "Password reset requested by user"
+                : note.trim();
+
+        String sql = "INSERT INTO password_reset_requests (role, account_id, note, status, requested_at) " +
+                "VALUES (?, ?, ?, 'PENDING', ?)";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, cleanRole);
+            pstmt.setString(2, cleanAccount);
+            pstmt.setString(3, cleanNote);
+            pstmt.setString(4, LocalDateTime.now().toString());
+            pstmt.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to submit password reset request: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static List<PasswordResetRequest> getPasswordResetRequests() {
+        List<PasswordResetRequest> list = new ArrayList<>();
+        String sql = "SELECT request_id, role, account_id, note, status, requested_at, resolved_at " +
+                "FROM password_reset_requests ORDER BY request_id DESC";
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                list.add(new PasswordResetRequest(
+                        rs.getInt("request_id"),
+                        rs.getString("role"),
+                        rs.getString("account_id"),
+                        rs.getString("note"),
+                        rs.getString("status"),
+                        rs.getString("requested_at"),
+                        rs.getString("resolved_at")
+                ));
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to fetch password reset requests: " + e.getMessage());
+        }
+        return list;
+    }
+
+    public static boolean approvePasswordReset(int requestId, String newTempPassword) {
+        if (newTempPassword == null || newTempPassword.trim().isEmpty()) {
+            return false;
+        }
+        String hashedTemp = hashPassword(newTempPassword.trim());
+
+        String selectSql = "SELECT role, account_id, status FROM password_reset_requests WHERE request_id = ?";
+        String resolveSql = "UPDATE password_reset_requests SET status = 'RESOLVED', resolved_at = ? WHERE request_id = ?";
+
+        try (Connection conn = DriverManager.getConnection(URL)) {
+            conn.setAutoCommit(false);
+
+            String role;
+            String accountId;
+            try (PreparedStatement sel = conn.prepareStatement(selectSql)) {
+                sel.setInt(1, requestId);
+                try (ResultSet rs = sel.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.rollback();
+                        return false;
+                    }
+                    role = rs.getString("role");
+                    accountId = rs.getString("account_id");
+                }
+            }
+
+            int updatedRows = 0;
+            if ("TEACHER".equalsIgnoreCase(role)) {
+                try (PreparedStatement upd = conn.prepareStatement(
+                        "UPDATE teachers SET password_hash = ? WHERE UPPER(teacher_id) = ?")) {
+                    upd.setString(1, hashedTemp);
+                    upd.setString(2, accountId.trim().toUpperCase(Locale.ROOT));
+                    updatedRows = upd.executeUpdate();
+                }
+            } else {
+                try (PreparedStatement upd = conn.prepareStatement(
+                        "UPDATE students SET password_hash = ? WHERE UPPER(roll_no) = ?")) {
+                    upd.setString(1, hashedTemp);
+                    upd.setString(2, accountId.trim().toUpperCase(Locale.ROOT));
+                    updatedRows = upd.executeUpdate();
+                }
+            }
+
+            if (updatedRows == 0) {
+                conn.rollback();
+                return false;
+            }
+
+            try (PreparedStatement res = conn.prepareStatement(resolveSql)) {
+                res.setString(1, LocalDateTime.now().toString());
+                res.setInt(2, requestId);
+                res.executeUpdate();
+            }
+
+            conn.commit();
+            return true;
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to approve password reset: " + e.getMessage());
+            return false;
+        }
     }
 
     public static void getAllStudents() {
@@ -222,6 +670,8 @@ public class DatabaseManager {
                 System.out.println("ID: " + rs.getInt("id") +
                         " | Roll No: " + rs.getString("roll_no") +
                         " | Name: " + rs.getString("name") +
+                        " | Dept: " + rs.getString("department") +
+                        " | Section: " + rs.getString("class_section") +
                         " | Email: " + rs.getString("email"));
             }
         } catch (SQLException e) {
@@ -230,7 +680,7 @@ public class DatabaseManager {
     }
 
     public static void addStudent(String rollNo, String name, String email, String passwordHash) {
-        String sql = "INSERT INTO students (roll_no, name, email, password_hash) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO students (roll_no, name, email, department, class_section, password_hash) VALUES (?, ?, ?, 'BCA', 'BCA-2026-A', ?)";
 
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -292,7 +742,7 @@ public class DatabaseManager {
         }
 
         String cleanRoll = studentRollNo.trim();
-        String cleanStatus = newStatus.trim().toUpperCase();
+        String cleanStatus = newStatus.trim().toUpperCase(Locale.ROOT);
         String cleanActor = (changedBy == null || changedBy.trim().isEmpty()) ? "HOD_ADMIN" : changedBy.trim();
         String cleanReason = reason.trim();
         String nowStr = LocalDateTime.now().toString();
