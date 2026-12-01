@@ -175,11 +175,11 @@ public class ClassSessionWindow extends Application {
             }
             try {
                 Stage launcherStage = new Stage();
-                new RoleLauncherWindow().start(launcherStage);
+                FacultyHomeWindow.openForTeacher(launcherStage, authenticatedTeacher);
                 primaryStage.close();
             } catch (Exception ex) {
                 statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
-                statusLabel.setText("Could not return to role selector: " + ex.getMessage());
+                statusLabel.setText("Could not return to faculty home: " + ex.getMessage());
             }
         });
 

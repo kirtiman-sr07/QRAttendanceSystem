@@ -95,7 +95,7 @@ public class RoleLauncherWindow extends Application {
     private void openTeacherLoginGate(Stage primaryStage, Label infoLabel) {
         Dialog<DatabaseManager.TeacherInfo> dialog = new Dialog<>();
         dialog.setTitle("Faculty Sign-In Required");
-        dialog.setHeaderText("Authenticate with your Teacher ID to access the session portal.");
+        dialog.setHeaderText("Authenticate with your Teacher ID to access the faculty portal.");
 
         ButtonType signInType = new ButtonType("Sign In", ButtonBar.ButtonData.OK_DONE);
         ButtonType forgotType = new ButtonType("Forgot Password?", ButtonBar.ButtonData.OTHER);
@@ -121,6 +121,8 @@ public class RoleLauncherWindow extends Application {
         grid.add(feedbackLabel, 0, 2, 2, 1);
 
         dialog.getDialogPane().setContent(grid);
+
+        final DatabaseManager.TeacherInfo[] verifiedTeacher = new DatabaseManager.TeacherInfo[1];
 
         Button signInBtn = (Button) dialog.getDialogPane().lookupButton(signInType);
         Button forgotBtn = (Button) dialog.getDialogPane().lookupButton(forgotType);
@@ -154,21 +156,22 @@ public class RoleLauncherWindow extends Application {
                 feedbackLabel.setStyle("-fx-text-fill: #dc2626;");
                 feedbackLabel.setText("Invalid Teacher ID or password.");
             } else {
-                dialog.setResult(teacher);
+                verifiedTeacher[0] = teacher;
             }
         });
 
-        dialog.setResultConverter(btn -> null);
+        dialog.setResultConverter(btn -> btn == signInType ? verifiedTeacher[0] : null);
 
         Optional<DatabaseManager.TeacherInfo> result = dialog.showAndWait();
         result.ifPresent(teacher -> {
             try {
                 Stage teacherStage = new Stage();
-                new ClassSessionWindow(teacher).start(teacherStage);
+                FacultyHomeWindow.openForTeacher(teacherStage, teacher);
                 primaryStage.close();
             } catch (Exception ex) {
+                ex.printStackTrace();
                 infoLabel.setStyle("-fx-text-fill: #dc2626;");
-                infoLabel.setText("Failed to open Teacher Portal: " + ex.getMessage());
+                infoLabel.setText("Failed to open Faculty Home Portal: " + ex.getMessage());
             }
         });
     }

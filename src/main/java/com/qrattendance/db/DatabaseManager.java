@@ -12,9 +12,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public class DatabaseManager {
@@ -52,6 +54,40 @@ public class DatabaseManager {
             this.email = email;
             this.department = department;
             this.classSection = classSection;
+        }
+    }
+
+    public static class StudentDirectoryRow {
+        public final String rollNo;
+        public final String name;
+        public final String email;
+        public final String department;
+        public final String classSection;
+        public final int attendedClasses;
+        public final int totalClasses;
+        public final double attendancePercentage;
+        public final String standing;
+
+        public StudentDirectoryRow(
+                String rollNo,
+                String name,
+                String email,
+                String department,
+                String classSection,
+                int attendedClasses,
+                int totalClasses,
+                double attendancePercentage,
+                String standing
+        ) {
+            this.rollNo = rollNo;
+            this.name = name;
+            this.email = email;
+            this.department = department;
+            this.classSection = classSection;
+            this.attendedClasses = attendedClasses;
+            this.totalClasses = totalClasses;
+            this.attendancePercentage = attendancePercentage;
+            this.standing = standing;
         }
     }
 
@@ -99,11 +135,9 @@ public class DatabaseManager {
                     ");";
             stmt.execute(studentsSql);
 
-            // Safe migration for pre-existing attendance.db files
             ensureColumnExists(conn, "students", "department", "TEXT NOT NULL DEFAULT 'BCA'");
             ensureColumnExists(conn, "students", "class_section", "TEXT NOT NULL DEFAULT 'BCA-2026-A'");
 
-            // Backfill any blank legacy rows
             stmt.execute("UPDATE students SET department = 'BCA' WHERE department IS NULL OR TRIM(department) = '';");
             stmt.execute("UPDATE students SET class_section = 'BCA-2026-A' WHERE class_section IS NULL OR TRIM(class_section) = '';");
 
@@ -125,7 +159,6 @@ public class DatabaseManager {
                     ");";
             stmt.execute(teachersSql);
 
-            // Normalize legacy department label & seed default multi-department faculty
             stmt.execute("UPDATE teachers SET department = 'BCA' WHERE department = 'Computer Applications';");
             stmt.execute("INSERT OR IGNORE INTO teachers (teacher_id, name, department, password_hash) " +
                     "VALUES ('TCH001', 'Faculty Instructor', 'BCA', 'teach123');");
@@ -220,7 +253,6 @@ public class DatabaseManager {
         }
     }
 
-    // Generate salted SHA-256 string formatted as "<saltHex>:<hashHex>"
     public static String hashPassword(String plainPassword) {
         if (plainPassword == null) {
             throw new IllegalArgumentException("Password cannot be null");
@@ -232,7 +264,6 @@ public class DatabaseManager {
         return saltHex + ":" + hashHex;
     }
 
-    // Verify against salted "<saltHex>:<hashHex>" or legacy seeded plaintext
     public static boolean verifyPassword(String candidatePassword, String storedHash) {
         if (candidatePassword == null || storedHash == null) {
             return false;
@@ -268,12 +299,10 @@ public class DatabaseManager {
         return sb.toString();
     }
 
-    // Create a new class session row (default BCA / BCA-2026-A overload for compatibility)
     public static int createClassSession(String subjectName, String teacherName, String dateTime) {
         return createClassSession(subjectName, teacherName, "BCA", "BCA-2026-A", dateTime);
     }
 
-    // Create a new class session row tagged with department & class_section
     public static int createClassSession(
             String subjectName,
             String teacherName,
@@ -314,7 +343,6 @@ public class DatabaseManager {
         return 1;
     }
 
-    // Count how many class sessions have been created on a given date (yyyy-MM-dd)
     public static int getDailySessionNumber(String datePrefix) {
         String sql = "SELECT COUNT(*) FROM classes WHERE date_time LIKE ?";
         try (Connection conn = DriverManager.getConnection(URL);
@@ -331,7 +359,6 @@ public class DatabaseManager {
         return 1;
     }
 
-    // Authenticate student login credentials
     public static boolean authenticateStudent(String rollNo, String password) {
         if (rollNo == null || password == null) {
             return false;
@@ -447,14 +474,26 @@ public class DatabaseManager {
         String cleanDept = (department == null || department.trim().isEmpty())
                 ? "BCA"
                 : department.trim().toUpperCase(Locale.ROOT);
-        sections.add(cleanDept + "-2026-A");
+        if (!"ALL".equals(cleanDept)) {
+            sections.add(cleanDept + "-2026-A");
+        }
 
-        String sql = "SELECT DISTINCT UPPER(TRIM(class_section)) AS sec FROM students " +
-                "WHERE UPPER(TRIM(department)) = ? AND class_section IS NOT NULL AND TRIM(class_section) <> '' " +
-                "ORDER BY sec ASC";
+        StringBuilder sql = new StringBuilder(
+                "SELECT DISTINCT UPPER(TRIM(class_section)) AS sec FROM students " +
+                        "WHERE class_section IS NOT NULL AND TRIM(class_section) <> '' "
+        );
+        List<String> params = new ArrayList<>();
+        if (!"ALL".equals(cleanDept)) {
+            sql.append("AND UPPER(TRIM(department)) = ? ");
+            params.add(cleanDept);
+        }
+        sql.append("ORDER BY sec ASC");
+
         try (Connection conn = DriverManager.getConnection(URL);
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, cleanDept);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setString(i + 1, params.get(i));
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     sections.add(rs.getString("sec"));
@@ -513,6 +552,149 @@ public class DatabaseManager {
             System.out.println("[DB ERROR] Failed to query scoped students: " + e.getMessage());
         }
         return list;
+    }
+
+    public static List<StudentDirectoryRow> getStudentDirectory(
+            String departmentFilter,
+            String sectionFilter,
+            String searchFilter
+    ) {
+        List<StudentDirectoryRow> rows = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT s.roll_no, s.name, s.email, " +
+                        "COALESCE(s.department, 'BCA') AS department, " +
+                        "COALESCE(s.class_section, 'BCA-2026-A') AS class_section, " +
+                        "COUNT(a.log_id) AS total_classes, " +
+                        "COALESCE(SUM(CASE WHEN UPPER(a.status) IN ('PRESENT', 'ON-DUTY') THEN 1 ELSE 0 END), 0) AS attended_classes " +
+                        "FROM students s " +
+                        "LEFT JOIN attendance_logs a ON UPPER(s.roll_no) = UPPER(a.student_roll_no) " +
+                        "WHERE 1=1 "
+        );
+        List<String> params = new ArrayList<>();
+
+        if (departmentFilter != null && !departmentFilter.trim().isEmpty()
+                && !"ALL".equalsIgnoreCase(departmentFilter.trim())) {
+            sql.append("AND UPPER(TRIM(COALESCE(s.department, 'BCA'))) = ? ");
+            params.add(departmentFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        if (sectionFilter != null && !sectionFilter.trim().isEmpty()
+                && !"ALL".equalsIgnoreCase(sectionFilter.trim())) {
+            sql.append("AND UPPER(TRIM(COALESCE(s.class_section, 'BCA-2026-A'))) = ? ");
+            params.add(sectionFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        if (searchFilter != null && !searchFilter.trim().isEmpty()) {
+            sql.append("AND (UPPER(s.roll_no) LIKE ? OR UPPER(s.name) LIKE ?) ");
+            String q = "%" + searchFilter.trim().toUpperCase(Locale.ROOT) + "%";
+            params.add(q);
+            params.add(q);
+        }
+        sql.append("GROUP BY s.roll_no, s.name, s.email, s.department, s.class_section " +
+                "ORDER BY department ASC, class_section ASC, s.roll_no ASC");
+
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setString(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String roll = rs.getString("roll_no");
+                    String name = rs.getString("name");
+                    String email = rs.getString("email");
+                    String dept = rs.getString("department");
+                    String sec = rs.getString("class_section");
+                    int total = rs.getInt("total_classes");
+                    int attended = rs.getInt("attended_classes");
+                    double pct = total > 0 ? ((double) attended / total) * 100.0 : 0.0;
+                    String standing = total == 0
+                            ? "NO LOGS"
+                            : (pct >= 75.0 ? "ELIGIBLE (>=75%)" : "BELOW 75%");
+
+                    rows.add(new StudentDirectoryRow(
+                            roll, name, email, dept, sec, attended, total, pct, standing
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to load student directory: " + e.getMessage());
+        }
+        return rows;
+    }
+
+    public static String getStudentDetailReport(String rollNo) {
+        if (rollNo == null || rollNo.trim().isEmpty()) {
+            return "Select a student row to inspect individual attendance details.";
+        }
+        String cleanRoll = rollNo.trim().toUpperCase(Locale.ROOT);
+        StringBuilder out = new StringBuilder();
+
+        try (Connection conn = DriverManager.getConnection(URL)) {
+            String name = "Unknown";
+            String dept = "BCA";
+            String sec = "BCA-2026-A";
+            String email = "";
+
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT name, email, COALESCE(department, 'BCA') AS department, COALESCE(class_section, 'BCA-2026-A') AS class_section " +
+                            "FROM students WHERE UPPER(roll_no) = ?")) {
+                ps.setString(1, cleanRoll);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        name = rs.getString("name");
+                        email = rs.getString("email");
+                        dept = rs.getString("department");
+                        sec = rs.getString("class_section");
+                    }
+                }
+            }
+
+            int total = 0;
+            int attended = 0;
+            Map<String, int[]> subjectStats = new LinkedHashMap<>();
+
+            String sql = "SELECT COALESCE(c.subject_name, 'CLASS') AS subj, a.status " +
+                    "FROM attendance_logs a " +
+                    "LEFT JOIN classes c ON a.class_id = c.class_id " +
+                    "WHERE UPPER(a.student_roll_no) = ? " +
+                    "ORDER BY a.log_id ASC";
+
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cleanRoll);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String subj = rs.getString("subj");
+                        String st = rs.getString("status");
+                        total++;
+                        boolean ok = "PRESENT".equalsIgnoreCase(st) || "ON-DUTY".equalsIgnoreCase(st);
+                        if (ok) attended++;
+
+                        int[] pair = subjectStats.computeIfAbsent(subj, k -> new int[]{0, 0});
+                        pair[1]++;
+                        if (ok) pair[0]++;
+                    }
+                }
+            }
+
+            double pct = total > 0 ? ((double) attended / total) * 100.0 : 0.0;
+            String standing = total == 0 ? "No sessions logged yet" : (pct >= 75.0 ? "Eligible (>= 75%)" : "Below 75% Shortage Warning");
+
+            out.append("Student: ").append(name).append(" (").append(cleanRoll).append(")\n");
+            out.append("Scope: ").append(dept).append(" • ").append(sec).append(" | Email: ").append(email).append("\n");
+            out.append(String.format(Locale.ROOT, "Overall: %d / %d classes (%.1f%%) — %s\n", attended, total, pct, standing));
+
+            if (subjectStats.isEmpty()) {
+                out.append("Subject Breakdown: No recorded attendance entries yet.");
+            } else {
+                out.append("Subject Breakdown:\n");
+                subjectStats.forEach((subj, pair) -> {
+                    double sPct = pair[1] > 0 ? ((double) pair[0] / pair[1]) * 100.0 : 0.0;
+                    out.append(String.format(Locale.ROOT, "  • %s: %d/%d (%.1f%%)\n", subj, pair[0], pair[1], sPct));
+                });
+            }
+        } catch (SQLException e) {
+            return "Error loading student detail: " + e.getMessage();
+        }
+        return out.toString().trim();
     }
 
     public static String authenticateTeacher(String teacherId, String password) {
@@ -727,7 +909,6 @@ public class DatabaseManager {
         }
     }
 
-    // HOD / Admin override that updates attendance_logs (or inserts if missing for a session) and records an audit entry
     public static boolean overrideAttendanceStatus(
             int classId,
             String studentRollNo,
@@ -842,7 +1023,6 @@ public class DatabaseManager {
         }
     }
 
-    // Insert an attendance record and strictly catch UNIQUE constraint violations (double-dipping)
     public static LogStatus addAttendanceLog(int classId, String studentRollNo, String status, String timestamp) {
         String sql = "INSERT INTO attendance_logs (class_id, student_roll_no, status, timestamp) VALUES (?, ?, ?, ?)";
 

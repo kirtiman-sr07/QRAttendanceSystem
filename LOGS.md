@@ -389,3 +389,10 @@
   - Added `getAllDepartments()`, `getClassSectionsForDepartment(...)`, and `getStudentsByScope(...)` helpers.
   - Added Department and Class/Section fields on user creation and log filtering in `HodAdminWindow.java`, plus Department/Section selection on session launch in `ClassSessionWindow.java`.
 - **Status**: Priority 7 wired; ready for Priority 8 (Faculty Home Dashboard & Multi-Scope Student Directory).
+
+### Session Checkpoint: Priority 8 Faculty Home Dashboard & Multi-Scope Student Directory (Dec 1, 2026)
+- **What Changed**:
+  - Added `StudentDirectoryRow`, `getStudentDirectory(...)`, and `getStudentDetailReport(...)` in `DatabaseManager.java` to support Department, Class/Section, and Individual attendance inspection plus subject breakdowns.
+  - Created `FacultyHomeWindow.java` with multi-scope filtering, scope summary metrics, individual student breakdown, and one-click navigation to `ClassSessionWindow`.
+  - Updated `RoleLauncherWindow.java` to open `FacultyHomeWindow` after teacher sign-in and fixed `Dialog` result conversion so the portal opens cleanly; updated `ClassSessionWindow.java` back navigation and fixed `getStyleClass()` on `secretPlainField`.
+- **Status**: Priority 8 complete; ready for Priority 9 (End-to-End Event Lifecycle: Session Start -> Auto-Absent Sweep -> Session Report).
