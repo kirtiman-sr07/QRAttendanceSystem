@@ -20,9 +20,14 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
+import java.io.File;
+import java.io.IOException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -123,10 +128,13 @@ public class FacultyHomeWindow {
         Button refreshBtn = new Button("Refresh");
         refreshBtn.getStyleClass().add("btn-secondary");
 
+        Button exportCsvBtn = new Button("Export CSV");
+        exportCsvBtn.getStyleClass().add("btn-secondary");
+
         Button clearBtn = new Button("All College");
         clearBtn.getStyleClass().add("btn-chip");
 
-        HBox filterBar = new HBox(8, deptFilter, sectionFilter, searchField, refreshBtn, clearBtn);
+        HBox filterBar = new HBox(8, deptFilter, sectionFilter, searchField, refreshBtn, exportCsvBtn, clearBtn);
         filterBar.setAlignment(Pos.CENTER_LEFT);
 
         // --- Scope Summary Strip ---
@@ -160,16 +168,25 @@ public class FacultyHomeWindow {
 
         directoryTable.getColumns().addAll(colRoll, colName, colDept, colSec, colAtt, colStand);
 
-        // --- Individual Student Detail Card ---
+        // --- Individual Student Detail & Session Lifecycle History ---
         Label detailTitle = new Label("Individual Student Record");
         detailTitle.getStyleClass().add("section-title");
 
         TextArea detailArea = new TextArea();
         detailArea.setEditable(false);
         detailArea.setWrapText(true);
-        detailArea.setPrefRowCount(5);
+        detailArea.setPrefRowCount(4);
         detailArea.getStyleClass().add("output-area");
         detailArea.setText("Click any student row above to view individual attendance percentage and subject breakdown.");
+
+        Label historyTitle = new Label("Session Lifecycle History (ACTIVE / ENDED)");
+        historyTitle.getStyleClass().add("section-title");
+
+        TextArea historyArea = new TextArea();
+        historyArea.setEditable(false);
+        historyArea.setWrapText(true);
+        historyArea.setPrefRowCount(4);
+        historyArea.getStyleClass().add("output-area");
 
         directoryTable.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
             if (newSel != null) {
@@ -233,10 +250,35 @@ public class FacultyHomeWindow {
             } else {
                 detailArea.setText("No students match the current Department / Class / Search filter.");
             }
+
+            historyArea.setText(DatabaseManager.getSessionHistorySummary());
         };
 
         reloadSectionsForDept.run();
         reloadDirectory.run();
+
+        exportCsvBtn.setOnAction(e -> {
+            String csvContent = DatabaseManager.exportStudentDirectoryCsv(
+                    deptFilter.getValue(),
+                    sectionFilter.getValue(),
+                    searchField.getText()
+            );
+
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Export Attendance Directory CSV");
+            chooser.setInitialFileName("attendance_directory.csv");
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+
+            File chosen = chooser.showSaveDialog(stage);
+            File target = (chosen != null) ? chosen : new File("attendance_directory.csv");
+
+            try {
+                Files.writeString(target.toPath(), csvContent, StandardCharsets.UTF_8);
+                scopeSummaryLabel.setText("Exported CSV to: " + target.getAbsolutePath());
+            } catch (IOException ex) {
+                scopeSummaryLabel.setText("CSV export failed: " + ex.getMessage());
+            }
+        });
 
         deptFilter.setOnAction(e -> {
             reloadSectionsForDept.run();
@@ -279,7 +321,9 @@ public class FacultyHomeWindow {
                 scopeSummaryLabel,
                 directoryTable,
                 detailTitle,
-                detailArea
+                detailArea,
+                historyTitle,
+                historyArea
         );
         directoryCard.getStyleClass().add("card");
         VBox.setVgrow(directoryCard, Priority.ALWAYS);
@@ -291,15 +335,15 @@ public class FacultyHomeWindow {
         VBox shell = new VBox(topBar, body);
         shell.getStyleClass().add("root-bg");
 
-        Scene scene = new Scene(shell, 920, 680);
+        Scene scene = new Scene(shell, 960, 760);
         URL cssUrl = FacultyHomeWindow.class.getResource("/styles/app.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
 
         stage.setScene(scene);
-        stage.setMinWidth(700);
-        stage.setMinHeight(520);
+        stage.setMinWidth(740);
+        stage.setMinHeight(560);
         stage.centerOnScreen();
         stage.show();
     }

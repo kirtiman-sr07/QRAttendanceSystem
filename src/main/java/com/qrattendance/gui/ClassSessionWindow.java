@@ -44,15 +44,16 @@ public class ClassSessionWindow extends Application {
     private final DatabaseManager.TeacherInfo authenticatedTeacher;
     private Timeline qrTimeline;
     private int timeLeft = 15;
+    private int activeSessionId = -1;
 
     public ClassSessionWindow() {
-        this(new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "Computer Applications"));
+        this(new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "BCA"));
     }
 
     public ClassSessionWindow(DatabaseManager.TeacherInfo authenticatedTeacher) {
         this.authenticatedTeacher = (authenticatedTeacher != null)
                 ? authenticatedTeacher
-                : new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "Computer Applications");
+                : new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "BCA");
     }
 
     @Override
@@ -157,13 +158,17 @@ public class ClassSessionWindow extends Application {
         Button startButton = new Button("Start Class & Auto-Refresh QR");
         startButton.getStyleClass().add("btn-primary");
 
+        Button endButton = new Button("End Class & Finalize Attendance");
+        endButton.getStyleClass().add("btn-secondary");
+        endButton.setDisable(true);
+
         Label countdownLabel = new Label("Next Refresh: --s");
         countdownLabel.getStyleClass().add("countdown-pill");
 
         Region actionSpacer = new Region();
         HBox.setHgrow(actionSpacer, Priority.ALWAYS);
 
-        HBox sessionActionRow = new HBox(10, startButton, actionSpacer, countdownLabel);
+        HBox sessionActionRow = new HBox(10, startButton, endButton, actionSpacer, countdownLabel);
         sessionActionRow.setAlignment(Pos.CENTER_LEFT);
 
         Label statusLabel = new Label("Ready to launch a new session.");
@@ -172,6 +177,10 @@ public class ClassSessionWindow extends Application {
         backBtn.setOnAction(e -> {
             if (qrTimeline != null) {
                 qrTimeline.stop();
+            }
+            if (activeSessionId > 0) {
+                WebServer.endSession();
+                activeSessionId = -1;
             }
             try {
                 Stage launcherStage = new Stage();
@@ -218,7 +227,44 @@ public class ClassSessionWindow extends Application {
         );
         sessionCard.getStyleClass().add("card");
 
-        // --- Card 2: Smart Class Analytics Assistant ---
+        // --- Card 2: End-of-Session Attendance Report ---
+        Label reportTitle = new Label("End-of-Session Attendance Report");
+        reportTitle.getStyleClass().add("section-title");
+
+        Label reportHint = new Label("Ending an active session sweeps non-checked-in students in the class section as ABSENT and summarizes turnout.");
+        reportHint.getStyleClass().add("muted-label");
+
+        Button copyReportBtn = new Button("Copy Report");
+        copyReportBtn.getStyleClass().add("btn-secondary");
+
+        Region reportSpacer = new Region();
+        HBox.setHgrow(reportSpacer, Priority.ALWAYS);
+
+        HBox reportHeaderRow = new HBox(8, reportTitle, reportSpacer, copyReportBtn);
+        reportHeaderRow.setAlignment(Pos.CENTER_LEFT);
+
+        TextArea sessionReportArea = new TextArea();
+        sessionReportArea.setEditable(false);
+        sessionReportArea.setWrapText(true);
+        sessionReportArea.setPrefRowCount(6);
+        sessionReportArea.getStyleClass().add("output-area");
+        sessionReportArea.setPromptText("Click 'End Class & Finalize Attendance' after check-ins finish to generate the session report...");
+
+        copyReportBtn.setOnAction(e -> {
+            String text = sessionReportArea.getText();
+            if (text != null && !text.isBlank()) {
+                ClipboardContent content = new ClipboardContent();
+                content.putString(text);
+                Clipboard.getSystemClipboard().setContent(content);
+                statusLabel.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                statusLabel.setText("End-of-session attendance report copied to clipboard.");
+            }
+        });
+
+        VBox reportCard = new VBox(10, reportHeaderRow, reportHint, sessionReportArea);
+        reportCard.getStyleClass().add("card");
+
+        // --- Card 3: Smart Class Analytics Assistant ---
         Label aiTitle = new Label("Smart Class Analytics Assistant");
         aiTitle.getStyleClass().add("section-title");
 
@@ -312,9 +358,14 @@ public class ClassSessionWindow extends Application {
                     chosenSection,
                     LocalDateTime.now().toString()
             );
+            activeSessionId = sessionId;
+
             final String todayDate = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
             final int dailyPeriod = DatabaseManager.getDailySessionNumber(todayDate);
             WebServer.setSessionCredentials(sessionId, subject, secretWord);
+
+            endButton.setDisable(false);
+            sessionReportArea.clear();
 
             if (qrTimeline != null) {
                 qrTimeline.stop();
@@ -353,8 +404,34 @@ public class ClassSessionWindow extends Application {
             qrTimeline.play();
         });
 
+        // --- End Session, Auto-Absent Sweep & Report Generation ---
+        endButton.setOnAction(e -> {
+            if (activeSessionId <= 0) {
+                statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                statusLabel.setText("No active session to end.");
+                return;
+            }
+
+            if (qrTimeline != null) {
+                qrTimeline.stop();
+            }
+            WebServer.endSession();
+            qrImageView.setImage(null);
+            countdownLabel.setText("Session Ended");
+            endButton.setDisable(true);
+
+            int closingSessionId = activeSessionId;
+            activeSessionId = -1;
+
+            DatabaseManager.SessionReport report = DatabaseManager.endClassSessionAndSweepAbsent(closingSessionId);
+            sessionReportArea.setText(report.formatSummary());
+
+            statusLabel.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: bold;");
+            statusLabel.setText("Session #" + closingSessionId + " finalized • Auto-absent swept: " + report.newlyMarkedAbsent + " student(s).");
+        });
+
         // --- Scrollable Content & Scene ---
-        VBox cardsColumn = new VBox(16, sessionCard, analyticsCard);
+        VBox cardsColumn = new VBox(16, sessionCard, reportCard, analyticsCard);
         cardsColumn.setPadding(new Insets(20, 22, 24, 22));
         cardsColumn.setMaxWidth(680);
 
@@ -370,15 +447,15 @@ public class ClassSessionWindow extends Application {
         VBox shell = new VBox(topBar, scrollPane);
         shell.getStyleClass().add("root-bg");
 
-        Scene scene = new Scene(shell, 640, 800);
+        Scene scene = new Scene(shell, 680, 840);
         URL cssUrl = getClass().getResource("/styles/app.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
 
         primaryStage.setScene(scene);
-        primaryStage.setMinWidth(480);
-        primaryStage.setMinHeight(560);
+        primaryStage.setMinWidth(520);
+        primaryStage.setMinHeight(580);
         primaryStage.show();
     }
 

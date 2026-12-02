@@ -396,3 +396,17 @@
   - Created `FacultyHomeWindow.java` with multi-scope filtering, scope summary metrics, individual student breakdown, and one-click navigation to `ClassSessionWindow`.
   - Updated `RoleLauncherWindow.java` to open `FacultyHomeWindow` after teacher sign-in and fixed `Dialog` result conversion so the portal opens cleanly; updated `ClassSessionWindow.java` back navigation and fixed `getStyleClass()` on `secretPlainField`.
 - **Status**: Priority 8 complete; ready for Priority 9 (End-to-End Event Lifecycle: Session Start -> Auto-Absent Sweep -> Session Report).
+
+### Session Checkpoint: Priority 9 End-to-End Event Lifecycle (Dec 2, 2026)
+- **What Changed**:
+  - Added `status` (`ACTIVE` / `ENDED`) and `ended_at` columns to `classes` in `DatabaseManager.java` with safe migration for existing databases.
+  - Implemented `endClassSessionAndSweepAbsent(int classId)` and `SessionReport` to close the session, mark non-checked-in students in the session's department/section as `ABSENT` (`INSERT OR IGNORE`), calculate turnout %, and list absentees.
+  - Added **End Class & Finalize Attendance**, **End-of-Session Attendance Report**, and **Copy Report** in `ClassSessionWindow.java`, plus clean timestamp formatting (`yyyy-MM-dd HH:mm:ss.SS`).
+- **Status**: Priority 9 complete; ready for Priority 10.
+
+### Session Checkpoint: Priority 10 Exportable Reports & Session Lifecycle History (Dec 2, 2026)
+- **What Changed**:
+  - Standardized session & report timestamps to `yyyy-MM-dd HH:mm:ss.SS` in `DatabaseManager.java` so start/end times stay clean and readable.
+  - Added `exportStudentDirectoryCsv(...)` (with formula-injection escaping) and `getSessionHistorySummary()` in `DatabaseManager.java`.
+  - Added **Export CSV** and a **Session Lifecycle History** panel in `FacultyHomeWindow.java`.
+- **Status**: Priority 10 complete.
