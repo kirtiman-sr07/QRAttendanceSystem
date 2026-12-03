@@ -24,7 +24,7 @@ public class DatabaseManager {
     private static final String URL = "jdbc:sqlite:attendance.db";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final DateTimeFormatter TS_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SS");
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public enum LogStatus {
         SUCCESS,
@@ -40,12 +40,12 @@ public class DatabaseManager {
         if (raw == null || raw.isBlank()) {
             return nowTimestamp();
         }
-        String trimmed = raw.trim();
-        try {
-            return LocalDateTime.parse(trimmed.replace(' ', 'T')).format(TS_FORMAT);
-        } catch (Exception ignored) {
-            return trimmed.replace('T', ' ');
+        String trimmed = raw.trim().replace('T', ' ');
+        int dotIdx = trimmed.indexOf('.');
+        if (dotIdx > 0) {
+            trimmed = trimmed.substring(0, dotIdx);
         }
+        return trimmed;
     }
 
     public static class TeacherInfo {
@@ -82,9 +82,12 @@ public class DatabaseManager {
         public final String email;
         public final String department;
         public final String classSection;
-        public final int attendedClasses;
-        public final int totalClasses;
-        public final double attendancePercentage;
+        public final int attendedPeriods;
+        public final int totalConductedPeriods;
+        public final double periodPercentage;
+        public final int attendedDays;
+        public final int totalWorkingDays;
+        public final double dayPercentage;
         public final String standing;
 
         public StudentDirectoryRow(
@@ -93,9 +96,12 @@ public class DatabaseManager {
                 String email,
                 String department,
                 String classSection,
-                int attendedClasses,
-                int totalClasses,
-                double attendancePercentage,
+                int attendedPeriods,
+                int totalConductedPeriods,
+                double periodPercentage,
+                int attendedDays,
+                int totalWorkingDays,
+                double dayPercentage,
                 String standing
         ) {
             this.rollNo = rollNo;
@@ -103,10 +109,66 @@ public class DatabaseManager {
             this.email = email;
             this.department = department;
             this.classSection = classSection;
-            this.attendedClasses = attendedClasses;
-            this.totalClasses = totalClasses;
-            this.attendancePercentage = attendancePercentage;
+            this.attendedPeriods = attendedPeriods;
+            this.totalConductedPeriods = totalConductedPeriods;
+            this.periodPercentage = periodPercentage;
+            this.attendedDays = attendedDays;
+            this.totalWorkingDays = totalWorkingDays;
+            this.dayPercentage = dayPercentage;
             this.standing = standing;
+        }
+    }
+
+    public static class SessionRecord {
+        public final int classId;
+        public final String subjectName;
+        public final String teacherName;
+        public final String department;
+        public final String classSection;
+        public final String periodName;
+        public final int durationMins;
+        public final String startedAt;
+        public final String endedAt;
+        public final String status;
+        public final int attendedCount;
+        public final int loggedCount;
+
+        public SessionRecord(
+                int classId,
+                String subjectName,
+                String teacherName,
+                String department,
+                String classSection,
+                String periodName,
+                int durationMins,
+                String startedAt,
+                String endedAt,
+                String status,
+                int attendedCount,
+                int loggedCount
+        ) {
+            this.classId = classId;
+            this.subjectName = subjectName;
+            this.teacherName = teacherName;
+            this.department = department;
+            this.classSection = classSection;
+            this.periodName = periodName;
+            this.durationMins = durationMins;
+            this.startedAt = startedAt;
+            this.endedAt = endedAt;
+            this.status = status;
+            this.attendedCount = attendedCount;
+            this.loggedCount = loggedCount;
+        }
+
+        @Override
+        public String toString() {
+            return String.format(
+                    Locale.ROOT,
+                    "#%d [%s] %s • %s (%dm) • %s/%s • %d/%d present • %s",
+                    classId, status, subjectName, periodName, durationMins,
+                    department, classSection, attendedCount, loggedCount, startedAt
+            );
         }
     }
 
@@ -144,6 +206,8 @@ public class DatabaseManager {
         public final String teacherName;
         public final String department;
         public final String classSection;
+        public final String periodName;
+        public final int durationMins;
         public final String startedAt;
         public final String endedAt;
         public final int totalRoster;
@@ -160,6 +224,8 @@ public class DatabaseManager {
                 String teacherName,
                 String department,
                 String classSection,
+                String periodName,
+                int durationMins,
                 String startedAt,
                 String endedAt,
                 int totalRoster,
@@ -175,6 +241,8 @@ public class DatabaseManager {
             this.teacherName = teacherName;
             this.department = department;
             this.classSection = classSection;
+            this.periodName = periodName;
+            this.durationMins = durationMins;
             this.startedAt = startedAt;
             this.endedAt = endedAt;
             this.totalRoster = totalRoster;
@@ -189,9 +257,10 @@ public class DatabaseManager {
         public String formatSummary() {
             StringBuilder sb = new StringBuilder();
             sb.append("=== END-OF-SESSION ATTENDANCE REPORT ===\n");
-            sb.append("Session #").append(classId).append(" • ").append(subjectName).append("\n");
+            sb.append("Session #").append(classId).append(" • ").append(subjectName)
+                    .append(" • ").append(periodName).append(" (").append(durationMins).append(" mins)\n");
             sb.append("Scope: ").append(department).append(" / ").append(classSection)
-                    .append(" | Faculty: ").append(teacherName).append("\n");
+                    .append("  |  Faculty: ").append(teacherName).append("\n");
             sb.append("Started: ").append(startedAt).append("  |  Ended: ").append(endedAt).append("\n");
             sb.append(String.format(
                     Locale.ROOT,
@@ -256,12 +325,28 @@ public class DatabaseManager {
             stmt.execute("INSERT OR IGNORE INTO teachers (teacher_id, name, department, password_hash) " +
                     "VALUES ('TCH003', 'Arjun Varma', 'EC', 'teach123');");
 
+            // Shared college-wide periods (Period 1..5 default, expandable/removable by faculty/HOD)
+            String periodsSql = "CREATE TABLE IF NOT EXISTS college_periods (" +
+                    "period_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "period_name TEXT UNIQUE NOT NULL, " +
+                    "sort_order INTEGER NOT NULL DEFAULT 1" +
+                    ");";
+            stmt.execute(periodsSql);
+            stmt.execute("INSERT OR IGNORE INTO college_periods (period_name, sort_order) VALUES ('Period 1', 1);");
+            stmt.execute("INSERT OR IGNORE INTO college_periods (period_name, sort_order) VALUES ('Period 2', 2);");
+            stmt.execute("INSERT OR IGNORE INTO college_periods (period_name, sort_order) VALUES ('Period 3', 3);");
+            stmt.execute("INSERT OR IGNORE INTO college_periods (period_name, sort_order) VALUES ('Period 4', 4);");
+            stmt.execute("INSERT OR IGNORE INTO college_periods (period_name, sort_order) VALUES ('Period 5', 5);");
+
+            // Classes / Sessions Table (status: ACTIVE | ENDED | CANCELLED)
             String classesSql = "CREATE TABLE IF NOT EXISTS classes (" +
                     "class_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                     "subject_name TEXT, " +
                     "teacher_name TEXT, " +
                     "department TEXT NOT NULL DEFAULT 'BCA', " +
                     "class_section TEXT NOT NULL DEFAULT 'BCA-2026-A', " +
+                    "period_name TEXT NOT NULL DEFAULT 'Period 1', " +
+                    "duration_mins INTEGER NOT NULL DEFAULT 50, " +
                     "date_time TEXT, " +
                     "status TEXT NOT NULL DEFAULT 'ACTIVE', " +
                     "ended_at TEXT" +
@@ -270,10 +355,15 @@ public class DatabaseManager {
 
             ensureColumnExists(conn, "classes", "department", "TEXT NOT NULL DEFAULT 'BCA'");
             ensureColumnExists(conn, "classes", "class_section", "TEXT NOT NULL DEFAULT 'BCA-2026-A'");
+            ensureColumnExists(conn, "classes", "period_name", "TEXT NOT NULL DEFAULT 'Period 1'");
+            ensureColumnExists(conn, "classes", "duration_mins", "INTEGER NOT NULL DEFAULT 50");
             ensureColumnExists(conn, "classes", "status", "TEXT NOT NULL DEFAULT 'ACTIVE'");
             ensureColumnExists(conn, "classes", "ended_at", "TEXT");
+
             stmt.execute("UPDATE classes SET department = 'BCA' WHERE department IS NULL OR TRIM(department) = '';");
             stmt.execute("UPDATE classes SET class_section = 'BCA-2026-A' WHERE class_section IS NULL OR TRIM(class_section) = '';");
+            stmt.execute("UPDATE classes SET period_name = 'Period 1' WHERE period_name IS NULL OR TRIM(period_name) = '';");
+            stmt.execute("UPDATE classes SET duration_mins = 50 WHERE duration_mins IS NULL OR duration_mins <= 0;");
             stmt.execute("UPDATE classes SET status = 'ACTIVE' WHERE status IS NULL OR TRIM(status) = '';");
 
             String logsSql = "CREATE TABLE IF NOT EXISTS attendance_logs (" +
@@ -315,7 +405,7 @@ public class DatabaseManager {
                     ");";
             stmt.execute(resetSql);
 
-            System.out.println("[DB] Database initialized with multi-department, lifecycle & export schema!");
+            System.out.println("[DB] Database initialized (Priority 11 schema ready).");
 
         } catch (SQLException e) {
             System.out.println("[DB ERROR] Error initializing database: " + e.getMessage());
@@ -340,6 +430,73 @@ public class DatabaseManager {
             System.out.println("[DB MIGRATION] Added column " + tableName + "." + columnName);
         } catch (SQLException e) {
             System.out.println("[DB WARN] Column add skipped for " + tableName + "." + columnName + ": " + e.getMessage());
+        }
+    }
+
+    // --- Shared College Periods (+ / -) ---
+    public static List<String> getCollegePeriods() {
+        List<String> periods = new ArrayList<>();
+        String sql = "SELECT period_name FROM college_periods ORDER BY sort_order ASC, period_id ASC";
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                periods.add(rs.getString("period_name"));
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to load periods: " + e.getMessage());
+        }
+        if (periods.isEmpty()) {
+            periods.add("Period 1");
+        }
+        return periods;
+    }
+
+    public static boolean addCollegePeriod(String periodName) {
+        if (periodName == null || periodName.trim().isEmpty()) {
+            return false;
+        }
+        String clean = periodName.trim();
+        try (Connection conn = DriverManager.getConnection(URL)) {
+            int nextOrder = 1;
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM college_periods")) {
+                if (rs.next()) {
+                    nextOrder = rs.getInt(1);
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO college_periods (period_name, sort_order) VALUES (?, ?)")) {
+                ps.setString(1, clean);
+                ps.setInt(2, nextOrder);
+                ps.executeUpdate();
+                return true;
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB WARN] Could not add period '" + clean + "': " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean removeCollegePeriod(String periodName) {
+        if (periodName == null || periodName.trim().isEmpty()) {
+            return false;
+        }
+        try (Connection conn = DriverManager.getConnection(URL)) {
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM college_periods")) {
+                if (rs.next() && rs.getInt(1) <= 1) {
+                    return false; // Keep at least 1 period slot
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM college_periods WHERE LOWER(TRIM(period_name)) = LOWER(TRIM(?))")) {
+                ps.setString(1, periodName);
+                return ps.executeUpdate() > 0;
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to remove period: " + e.getMessage());
+            return false;
         }
     }
 
@@ -390,7 +547,7 @@ public class DatabaseManager {
     }
 
     public static int createClassSession(String subjectName, String teacherName, String dateTime) {
-        return createClassSession(subjectName, teacherName, "BCA", "BCA-2026-A", dateTime);
+        return createClassSession(subjectName, teacherName, "BCA", "BCA-2026-A", "Period 1", 50, dateTime);
     }
 
     public static int createClassSession(
@@ -400,16 +557,32 @@ public class DatabaseManager {
             String classSection,
             String dateTime
     ) {
+        return createClassSession(subjectName, teacherName, department, classSection, "Period 1", 50, dateTime);
+    }
+
+    public static int createClassSession(
+            String subjectName,
+            String teacherName,
+            String department,
+            String classSection,
+            String periodName,
+            int durationMins,
+            String dateTime
+    ) {
         String cleanDept = (department == null || department.trim().isEmpty())
                 ? "BCA"
                 : department.trim().toUpperCase(Locale.ROOT);
         String cleanSection = (classSection == null || classSection.trim().isEmpty())
                 ? cleanDept + "-2026-A"
                 : classSection.trim().toUpperCase(Locale.ROOT);
+        String cleanPeriod = (periodName == null || periodName.trim().isEmpty())
+                ? "Period 1"
+                : periodName.trim();
+        int cleanDuration = durationMins > 0 ? durationMins : 50;
         String cleanStart = formatDisplayTimestamp(dateTime);
 
-        String sql = "INSERT INTO classes (subject_name, teacher_name, department, class_section, date_time, status) " +
-                "VALUES (?, ?, ?, ?, ?, 'ACTIVE')";
+        String sql = "INSERT INTO classes (subject_name, teacher_name, department, class_section, period_name, duration_mins, date_time, status) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')";
 
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -418,13 +591,15 @@ public class DatabaseManager {
             pstmt.setString(2, teacherName);
             pstmt.setString(3, cleanDept);
             pstmt.setString(4, cleanSection);
-            pstmt.setString(5, cleanStart);
+            pstmt.setString(5, cleanPeriod);
+            pstmt.setInt(6, cleanDuration);
+            pstmt.setString(7, cleanStart);
             pstmt.executeUpdate();
 
             try (ResultSet keys = pstmt.getGeneratedKeys()) {
                 if (keys.next()) {
                     int sessionId = keys.getInt(1);
-                    System.out.println("[DB] Created session ID: " + sessionId + " (" + cleanDept + " / " + cleanSection + " • " + subjectName + ")");
+                    System.out.println("[DB] Created session #" + sessionId + " (" + cleanDept + "/" + cleanSection + " • " + cleanPeriod + ", " + cleanDuration + "m)");
                     return sessionId;
                 }
             }
@@ -434,12 +609,61 @@ public class DatabaseManager {
         return 1;
     }
 
+    /**
+     * Cancel / Void (-) a mistaken or cancelled class session so it is excluded
+     * from all period-wise and day-wise attendance denominators.
+     */
+    public static boolean cancelClassSession(int classId, String cancelledBy, String reason) {
+        if (classId <= 0) {
+            return false;
+        }
+        String nowStr = nowTimestamp();
+        String actor = (cancelledBy == null || cancelledBy.isBlank()) ? "FACULTY" : cancelledBy.trim();
+        String why = (reason == null || reason.isBlank()) ? "Session voided / cancelled" : reason.trim();
+
+        try (Connection conn = DriverManager.getConnection(URL)) {
+            conn.setAutoCommit(false);
+
+            int updated;
+            try (PreparedStatement upd = conn.prepareStatement(
+                    "UPDATE classes SET status = 'CANCELLED', ended_at = COALESCE(ended_at, ?) WHERE class_id = ?")) {
+                upd.setString(1, nowStr);
+                upd.setInt(2, classId);
+                updated = upd.executeUpdate();
+            }
+
+            if (updated == 0) {
+                conn.rollback();
+                return false;
+            }
+
+            try (PreparedStatement aud = conn.prepareStatement(
+                    "INSERT INTO attendance_audit_log (class_id, student_roll_no, old_status, new_status, changed_by, reason, changed_at) " +
+                            "VALUES (?, 'SESSION_VOID', 'ACTIVE/ENDED', 'CANCELLED', ?, ?, ?)")) {
+                aud.setInt(1, classId);
+                aud.setString(2, actor);
+                aud.setString(3, why);
+                aud.setString(4, nowStr);
+                aud.executeUpdate();
+            }
+
+            conn.commit();
+            System.out.println("[LIFECYCLE] Voided/Cancelled Session #" + classId + " by " + actor);
+            return true;
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to cancel session: " + e.getMessage());
+            return false;
+        }
+    }
+
     public static SessionReport endClassSessionAndSweepAbsent(int classId) {
         String nowStr = nowTimestamp();
         String subjectName = "CLASS";
         String teacherName = "Faculty";
         String department = "BCA";
         String classSection = "BCA-2026-A";
+        String periodName = "Period 1";
+        int durationMins = 50;
         String startedAt = nowStr;
 
         try (Connection conn = DriverManager.getConnection(URL)) {
@@ -447,7 +671,9 @@ public class DatabaseManager {
 
             try (PreparedStatement sel = conn.prepareStatement(
                     "SELECT subject_name, teacher_name, COALESCE(department, 'BCA') AS department, " +
-                            "COALESCE(class_section, 'BCA-2026-A') AS class_section, date_time " +
+                            "COALESCE(class_section, 'BCA-2026-A') AS class_section, " +
+                            "COALESCE(period_name, 'Period 1') AS period_name, " +
+                            "COALESCE(duration_mins, 50) AS duration_mins, date_time " +
                             "FROM classes WHERE class_id = ?")) {
                 sel.setInt(1, classId);
                 try (ResultSet rs = sel.executeQuery()) {
@@ -456,6 +682,8 @@ public class DatabaseManager {
                         teacherName = rs.getString("teacher_name");
                         department = rs.getString("department");
                         classSection = rs.getString("class_section");
+                        periodName = rs.getString("period_name");
+                        durationMins = rs.getInt("duration_mins");
                         if (rs.getString("date_time") != null && !rs.getString("date_time").isBlank()) {
                             startedAt = formatDisplayTimestamp(rs.getString("date_time"));
                         }
@@ -464,7 +692,8 @@ public class DatabaseManager {
             }
 
             try (PreparedStatement upd = conn.prepareStatement(
-                    "UPDATE classes SET status = 'ENDED', ended_at = COALESCE(ended_at, ?) WHERE class_id = ?")) {
+                    "UPDATE classes SET status = 'ENDED', ended_at = COALESCE(ended_at, ?) " +
+                            "WHERE class_id = ? AND UPPER(COALESCE(status, 'ACTIVE')) <> 'CANCELLED'")) {
                 upd.setString(1, nowStr);
                 upd.setInt(2, classId);
                 upd.executeUpdate();
@@ -541,6 +770,8 @@ public class DatabaseManager {
                     teacherName,
                     department,
                     classSection,
+                    periodName,
+                    durationMins,
                     startedAt,
                     nowStr,
                     totalRoster,
@@ -555,49 +786,84 @@ public class DatabaseManager {
             System.out.println("[DB ERROR] Failed to end session and sweep absent: " + e.getMessage());
             return new SessionReport(
                     classId, subjectName, teacherName, department, classSection,
-                    startedAt, nowStr, 0, 0, 0, 0, 0, 0.0, List.of()
+                    periodName, durationMins, startedAt, nowStr, 0, 0, 0, 0, 0, 0.0, List.of()
             );
         }
     }
 
-    public static String getSessionHistorySummary() {
-        String sql = "SELECT c.class_id, COALESCE(c.subject_name, 'CLASS') AS subj, " +
-                "COALESCE(c.department, 'BCA') AS dept, COALESCE(c.class_section, 'BCA-2026-A') AS sec, " +
-                "COALESCE(c.status, 'ACTIVE') AS st, c.date_time, c.ended_at, " +
-                "COUNT(a.log_id) AS logged_count, " +
-                "COALESCE(SUM(CASE WHEN UPPER(a.status) IN ('PRESENT', 'ON-DUTY') THEN 1 ELSE 0 END), 0) AS attended_count " +
-                "FROM classes c " +
-                "LEFT JOIN attendance_logs a ON c.class_id = a.class_id " +
-                "GROUP BY c.class_id " +
-                "ORDER BY c.class_id DESC LIMIT 12";
+    public static List<SessionRecord> getRecentSessionsForDepartment(String departmentFilter, int limit) {
+        List<SessionRecord> list = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT c.class_id, COALESCE(c.subject_name, 'CLASS') AS subj, " +
+                        "COALESCE(c.teacher_name, 'Faculty') AS tname, " +
+                        "COALESCE(c.department, 'BCA') AS dept, " +
+                        "COALESCE(c.class_section, 'BCA-2026-A') AS sec, " +
+                        "COALESCE(c.period_name, 'Period 1') AS pname, " +
+                        "COALESCE(c.duration_mins, 50) AS dmins, " +
+                        "COALESCE(c.status, 'ACTIVE') AS st, c.date_time, c.ended_at, " +
+                        "COUNT(a.log_id) AS logged_count, " +
+                        "COALESCE(SUM(CASE WHEN UPPER(a.status) IN ('PRESENT', 'ON-DUTY') THEN 1 ELSE 0 END), 0) AS attended_count " +
+                        "FROM classes c " +
+                        "LEFT JOIN attendance_logs a ON c.class_id = a.class_id " +
+                        "WHERE 1=1 "
+        );
+        List<String> params = new ArrayList<>();
+        if (departmentFilter != null && !departmentFilter.isBlank()
+                && !"ALL".equalsIgnoreCase(departmentFilter.trim())) {
+            sql.append("AND UPPER(TRIM(COALESCE(c.department, 'BCA'))) = ? ");
+            params.add(departmentFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        sql.append("GROUP BY c.class_id ORDER BY c.class_id DESC LIMIT ").append(Math.max(1, limit));
 
-        StringBuilder sb = new StringBuilder();
         try (Connection conn = DriverManager.getConnection(URL);
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-
-            while (rs.next()) {
-                int id = rs.getInt("class_id");
-                String subj = rs.getString("subj");
-                String dept = rs.getString("dept");
-                String sec = rs.getString("sec");
-                String status = rs.getString("st");
-                String start = formatDisplayTimestamp(rs.getString("date_time"));
-                String endRaw = rs.getString("ended_at");
-                String end = (endRaw == null || endRaw.isBlank()) ? "—" : formatDisplayTimestamp(endRaw);
-                int attended = rs.getInt("attended_count");
-                int logged = rs.getInt("logged_count");
-
-                sb.append(String.format(
-                        Locale.ROOT,
-                        "#%d [%s] %s (%s/%s) • %d/%d present • Start: %s | End: %s\n",
-                        id, status, subj, dept, sec, attended, logged, start, end
-                ));
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setString(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String endRaw = rs.getString("ended_at");
+                    list.add(new SessionRecord(
+                            rs.getInt("class_id"),
+                            rs.getString("subj"),
+                            rs.getString("tname"),
+                            rs.getString("dept"),
+                            rs.getString("sec"),
+                            rs.getString("pname"),
+                            rs.getInt("dmins"),
+                            formatDisplayTimestamp(rs.getString("date_time")),
+                            (endRaw == null || endRaw.isBlank()) ? "—" : formatDisplayTimestamp(endRaw),
+                            rs.getString("st"),
+                            rs.getInt("attended_count"),
+                            rs.getInt("logged_count")
+                    ));
+                }
             }
         } catch (SQLException e) {
-            return "Error loading session history: " + e.getMessage();
+            System.out.println("[DB ERROR] Failed to load recent sessions: " + e.getMessage());
         }
-        return sb.length() == 0 ? "No class sessions recorded yet." : sb.toString().trim();
+        return list;
+    }
+
+    public static String getSessionHistorySummary() {
+        return getSessionHistorySummaryForDepartment("ALL");
+    }
+
+    public static String getSessionHistorySummaryForDepartment(String departmentFilter) {
+        List<SessionRecord> sessions = getRecentSessionsForDepartment(departmentFilter, 15);
+        if (sessions.isEmpty()) {
+            return "No class sessions recorded for this scope yet.";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (SessionRecord s : sessions) {
+            sb.append(String.format(
+                    Locale.ROOT,
+                    "#%d [%s] %s • %s (%dm) • %s/%s • %d/%d present • Start: %s | End: %s\n",
+                    s.classId, s.status, s.subjectName, s.periodName, s.durationMins,
+                    s.department, s.classSection, s.attendedCount, s.loggedCount, s.startedAt, s.endedAt
+            ));
+        }
+        return sb.toString().trim();
     }
 
     public static String exportStudentDirectoryCsv(
@@ -607,16 +873,19 @@ public class DatabaseManager {
     ) {
         List<StudentDirectoryRow> rows = getStudentDirectory(departmentFilter, sectionFilter, searchFilter);
         StringBuilder csv = new StringBuilder();
-        csv.append("Roll No,Student Name,Email,Department,Class Section,Attended Classes,Total Classes,Attendance %,Standing\n");
+        csv.append("Roll No,Student Name,Email,Department,Class Section,Attended Periods,Conducted Periods,Period %,Attended Days,Working Days,Day %,Standing\n");
         for (StudentDirectoryRow r : rows) {
             csv.append(csvEscape(r.rollNo)).append(',')
                     .append(csvEscape(r.name)).append(',')
                     .append(csvEscape(r.email)).append(',')
                     .append(csvEscape(r.department)).append(',')
                     .append(csvEscape(r.classSection)).append(',')
-                    .append(r.attendedClasses).append(',')
-                    .append(r.totalClasses).append(',')
-                    .append(String.format(Locale.ROOT, "%.1f%%", r.attendancePercentage)).append(',')
+                    .append(r.attendedPeriods).append(',')
+                    .append(r.totalConductedPeriods).append(',')
+                    .append(String.format(Locale.ROOT, "%.1f%%", r.periodPercentage)).append(',')
+                    .append(r.attendedDays).append(',')
+                    .append(r.totalWorkingDays).append(',')
+                    .append(String.format(Locale.ROOT, "%.1f%%", r.dayPercentage)).append(',')
                     .append(csvEscape(r.standing)).append('\n');
         }
         return csv.toString();
@@ -634,7 +903,7 @@ public class DatabaseManager {
     }
 
     public static int getDailySessionNumber(String datePrefix) {
-        String sql = "SELECT COUNT(*) FROM classes WHERE date_time LIKE ?";
+        String sql = "SELECT COUNT(*) FROM classes WHERE date_time LIKE ? AND UPPER(COALESCE(status, 'ACTIVE')) <> 'CANCELLED'";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, datePrefix + "%");
@@ -844,6 +1113,10 @@ public class DatabaseManager {
         return list;
     }
 
+    /**
+     * Calculates Period-wise and Day-wise attendance strictly from actual conducted
+     * sessions (status != CANCELLED), never assuming a fixed 5 periods per day.
+     */
     public static List<StudentDirectoryRow> getStudentDirectory(
             String departmentFilter,
             String sectionFilter,
@@ -854,10 +1127,15 @@ public class DatabaseManager {
                 "SELECT s.roll_no, s.name, s.email, " +
                         "COALESCE(s.department, 'BCA') AS department, " +
                         "COALESCE(s.class_section, 'BCA-2026-A') AS class_section, " +
-                        "COUNT(a.log_id) AS total_classes, " +
-                        "COALESCE(SUM(CASE WHEN UPPER(a.status) IN ('PRESENT', 'ON-DUTY') THEN 1 ELSE 0 END), 0) AS attended_classes " +
+                        "COUNT(c.class_id) AS total_periods, " +
+                        "COALESCE(SUM(CASE WHEN UPPER(a.status) IN ('PRESENT', 'ON-DUTY') THEN 1 ELSE 0 END), 0) AS attended_periods, " +
+                        "COUNT(DISTINCT SUBSTR(REPLACE(c.date_time, 'T', ' '), 1, 10)) AS working_days, " +
+                        "COUNT(DISTINCT CASE WHEN UPPER(a.status) IN ('PRESENT', 'ON-DUTY') " +
+                        "    THEN SUBSTR(REPLACE(c.date_time, 'T', ' '), 1, 10) END) AS attended_days " +
                         "FROM students s " +
                         "LEFT JOIN attendance_logs a ON UPPER(s.roll_no) = UPPER(a.student_roll_no) " +
+                        "LEFT JOIN classes c ON a.class_id = c.class_id " +
+                        "    AND UPPER(COALESCE(c.status, 'ACTIVE')) <> 'CANCELLED' " +
                         "WHERE 1=1 "
         );
         List<String> params = new ArrayList<>();
@@ -893,15 +1171,22 @@ public class DatabaseManager {
                     String email = rs.getString("email");
                     String dept = rs.getString("department");
                     String sec = rs.getString("class_section");
-                    int total = rs.getInt("total_classes");
-                    int attended = rs.getInt("attended_classes");
-                    double pct = total > 0 ? ((double) attended / total) * 100.0 : 0.0;
-                    String standing = total == 0
-                            ? "NO LOGS"
-                            : (pct >= 75.0 ? "ELIGIBLE (>=75%)" : "BELOW 75%");
+                    int totalPeriods = rs.getInt("total_periods");
+                    int attendedPeriods = rs.getInt("attended_periods");
+                    int workingDays = rs.getInt("working_days");
+                    int attendedDays = rs.getInt("attended_days");
+
+                    double periodPct = totalPeriods > 0 ? ((double) attendedPeriods / totalPeriods) * 100.0 : 0.0;
+                    double dayPct = workingDays > 0 ? ((double) attendedDays / workingDays) * 100.0 : 0.0;
+                    String standing = totalPeriods == 0
+                            ? "NO SESSIONS"
+                            : (periodPct >= 75.0 ? "ELIGIBLE (>=75%)" : "BELOW 75%");
 
                     rows.add(new StudentDirectoryRow(
-                            roll, name, email, dept, sec, attended, total, pct, standing
+                            roll, name, email, dept, sec,
+                            attendedPeriods, totalPeriods, periodPct,
+                            attendedDays, workingDays, dayPct,
+                            standing
                     ));
                 }
             }
@@ -938,14 +1223,19 @@ public class DatabaseManager {
                 }
             }
 
-            int total = 0;
-            int attended = 0;
+            int totalPeriods = 0;
+            int attendedPeriods = 0;
+            Set<String> workingDays = new LinkedHashSet<>();
+            Set<String> attendedDays = new LinkedHashSet<>();
             Map<String, int[]> subjectStats = new LinkedHashMap<>();
 
-            String sql = "SELECT COALESCE(c.subject_name, 'CLASS') AS subj, a.status " +
+            String sql = "SELECT COALESCE(c.subject_name, 'CLASS') AS subj, " +
+                    "SUBSTR(REPLACE(COALESCE(c.date_time, ''), 'T', ' '), 1, 10) AS day_str, " +
+                    "a.status " +
                     "FROM attendance_logs a " +
-                    "LEFT JOIN classes c ON a.class_id = c.class_id " +
+                    "INNER JOIN classes c ON a.class_id = c.class_id " +
                     "WHERE UPPER(a.student_roll_no) = ? " +
+                    "AND UPPER(COALESCE(c.status, 'ACTIVE')) <> 'CANCELLED' " +
                     "ORDER BY a.log_id ASC";
 
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -953,10 +1243,21 @@ public class DatabaseManager {
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         String subj = rs.getString("subj");
+                        String dayStr = rs.getString("day_str");
                         String st = rs.getString("status");
-                        total++;
+
+                        totalPeriods++;
+                        if (dayStr != null && !dayStr.isBlank()) {
+                            workingDays.add(dayStr);
+                        }
+
                         boolean ok = "PRESENT".equalsIgnoreCase(st) || "ON-DUTY".equalsIgnoreCase(st);
-                        if (ok) attended++;
+                        if (ok) {
+                            attendedPeriods++;
+                            if (dayStr != null && !dayStr.isBlank()) {
+                                attendedDays.add(dayStr);
+                            }
+                        }
 
                         int[] pair = subjectStats.computeIfAbsent(subj, k -> new int[]{0, 0});
                         pair[1]++;
@@ -965,17 +1266,24 @@ public class DatabaseManager {
                 }
             }
 
-            double pct = total > 0 ? ((double) attended / total) * 100.0 : 0.0;
-            String standing = total == 0 ? "No sessions logged yet" : (pct >= 75.0 ? "Eligible (>= 75%)" : "Below 75% Shortage Warning");
+            double periodPct = totalPeriods > 0 ? ((double) attendedPeriods / totalPeriods) * 100.0 : 0.0;
+            double dayPct = !workingDays.isEmpty() ? ((double) attendedDays.size() / workingDays.size()) * 100.0 : 0.0;
+            String standing = totalPeriods == 0
+                    ? "No conducted sessions logged yet"
+                    : (periodPct >= 75.0 ? "Eligible (>= 75%)" : "Below 75% Shortage Warning");
 
             out.append("Student: ").append(name).append(" (").append(cleanRoll).append(")\n");
             out.append("Scope: ").append(dept).append(" • ").append(sec).append(" | Email: ").append(email).append("\n");
-            out.append(String.format(Locale.ROOT, "Overall: %d / %d classes (%.1f%%) — %s\n", attended, total, pct, standing));
+            out.append(String.format(
+                    Locale.ROOT,
+                    "Period-Wise: %d / %d conducted periods (%.1f%%)  |  Day-Wise: %d / %d working days (%.1f%%) — %s\n",
+                    attendedPeriods, totalPeriods, periodPct, attendedDays.size(), workingDays.size(), dayPct, standing
+            ));
 
             if (subjectStats.isEmpty()) {
-                out.append("Subject Breakdown: No recorded attendance entries yet.");
+                out.append("Subject Breakdown: No active/ended sessions logged yet (cancelled sessions excluded).");
             } else {
-                out.append("Subject Breakdown:\n");
+                out.append("Subject Breakdown (Conducted Sessions Only):\n");
                 subjectStats.forEach((subj, pair) -> {
                     double sPct = pair[1] > 0 ? ((double) pair[0] / pair[1]) * 100.0 : 0.0;
                     out.append(String.format(Locale.ROOT, "  • %s: %d/%d (%.1f%%)\n", subj, pair[0], pair[1], sPct));
@@ -1281,10 +1589,13 @@ public class DatabaseManager {
     }
 
     public static void checkAttendancePercentages() {
-        String sql = "SELECT student_roll_no, " +
+        String sql = "SELECT a.student_roll_no, " +
                 "COUNT(*) AS total_classes, " +
-                "SUM(CASE WHEN status = 'PRESENT' OR status = 'ON-DUTY' THEN 1 ELSE 0 END) AS present_classes " +
-                "FROM attendance_logs GROUP BY student_roll_no";
+                "SUM(CASE WHEN a.status = 'PRESENT' OR a.status = 'ON-DUTY' THEN 1 ELSE 0 END) AS present_classes " +
+                "FROM attendance_logs a " +
+                "INNER JOIN classes c ON a.class_id = c.class_id " +
+                "WHERE UPPER(COALESCE(c.status, 'ACTIVE')) <> 'CANCELLED' " +
+                "GROUP BY a.student_roll_no";
 
         try (Connection conn = DriverManager.getConnection(URL);
              Statement stmt = conn.createStatement();
@@ -1322,7 +1633,7 @@ public class DatabaseManager {
             pstmt.setInt(1, classId);
             pstmt.setString(2, studentRollNo);
             pstmt.setString(3, status);
-            pstmt.setString(4, timestamp);
+            pstmt.setString(4, formatDisplayTimestamp(timestamp));
 
             pstmt.executeUpdate();
             return LogStatus.SUCCESS;

@@ -410,3 +410,16 @@
   - Added `exportStudentDirectoryCsv(...)` (with formula-injection escaping) and `getSessionHistorySummary()` in `DatabaseManager.java`.
   - Added **Export CSV** and a **Session Lifecycle History** panel in `FacultyHomeWindow.java`.
 - **Status**: Priority 10 complete.
+
+### Session Checkpoint: Priority 11 Classroom UX, Department Isolation, Conducted-Session Math & Teacher Cache (Dec 3, 2026)
+- **What Changed**:
+  - Added `TeacherPreferenceCache.java` (`java.util.prefs.Preferences`) to remember non-sensitive per-teacher defaults (`classSection`, `subject`, `period`, `durationMins`) without storing passwords or secret code words.
+  - Updated `DatabaseManager.java` with zero-millisecond timestamps (`yyyy-MM-dd HH:mm:ss`), shared `college_periods` (`+` / `-`), `period_name` & `duration_mins` metadata, `CANCELLED` session voiding (`cancelClassSession`), and dynamic conducted-session & working-day attendance denominators (no fixed 5-period assumption).
+  - Refactored `FacultyHomeWindow.java` and `ClassSessionWindow.java` into full-view app navigation with strict department isolation for non-HOD faculty, period/duration pickers, session void (`-`) controls, and removal of the redundant yellow countdown pill.
+- **Status**: Priority 11 complete.
+
+### Session Checkpoint: Priority 12 Automated JUnit 5 Lifecycle & Attendance Test Suite (Dec 3, 2026)
+- **What Changed**:
+  - Added `LifecycleAndAttendanceTest.java` under `src/test/java/com/qrattendance/` and configured `maven-surefire-plugin` 3.5.2 in `pom.xml`.
+  - Verified 5/5 automated tests passing: salted SHA-256 verification, duplicate check-in rejection, department-scoped auto-absent sweep, cancelled session exclusion from conducted denominators, and HOD override audit logging.
+- **Status**: Priority 12 complete.
