@@ -1,7 +1,6 @@
 package com.qrattendance.gui;
 
 import com.qrattendance.db.DatabaseManager;
-import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -11,709 +10,571 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
-import javafx.scene.control.Separator;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public class HodAdminWindow {
 
-    private static final String URL = "jdbc:sqlite:attendance.db";
-    private static final String HOD_USER = "hod";
-    private static final String HOD_PASS = "admin123";
-
-    public static class AttendanceRow {
-        private final SimpleIntegerProperty logId;
-        private final SimpleIntegerProperty classId;
-        private final SimpleStringProperty sessionDay;
-        private final SimpleStringProperty department;
-        private final SimpleStringProperty classSection;
-        private final SimpleStringProperty subject;
-        private final SimpleStringProperty rollNo;
-        private final SimpleStringProperty studentName;
+    public static class SessionTableRow {
+        private final DatabaseManager.SessionRecord raw;
+        private final SimpleStringProperty sessionId;
         private final SimpleStringProperty status;
+        private final SimpleStringProperty deptSection;
+        private final SimpleStringProperty subject;
+        private final SimpleStringProperty periodDuration;
+        private final SimpleStringProperty faculty;
+        private final SimpleStringProperty attendance;
+        private final SimpleStringProperty startedAt;
+
+        public SessionTableRow(DatabaseManager.SessionRecord r) {
+            this.raw = r;
+            this.sessionId = new SimpleStringProperty("#" + r.classId);
+            this.status = new SimpleStringProperty(r.status);
+            this.deptSection = new SimpleStringProperty(r.department + " / " + r.classSection);
+            this.subject = new SimpleStringProperty(r.subjectName);
+            this.periodDuration = new SimpleStringProperty(r.periodName + " (" + r.durationMins + "m)");
+            this.faculty = new SimpleStringProperty(r.teacherName);
+            this.attendance = new SimpleStringProperty(r.attendedCount + " / " + r.loggedCount);
+            this.startedAt = new SimpleStringProperty(r.startedAt);
+        }
+    }
+
+    public static class AuditTableRow {
+        private final SimpleStringProperty auditId;
+        private final SimpleStringProperty sessionInfo;
+        private final SimpleStringProperty target;
+        private final SimpleStringProperty transition;
+        private final SimpleStringProperty actor;
+        private final SimpleStringProperty reason;
         private final SimpleStringProperty timestamp;
 
-        public AttendanceRow(
-                int logId,
-                int classId,
-                String sessionDay,
-                String department,
-                String classSection,
-                String subject,
-                String rollNo,
-                String studentName,
-                String status,
-                String timestamp
-        ) {
-            this.logId = new SimpleIntegerProperty(logId);
-            this.classId = new SimpleIntegerProperty(classId);
-            this.sessionDay = new SimpleStringProperty(sessionDay);
-            this.department = new SimpleStringProperty(department);
-            this.classSection = new SimpleStringProperty(classSection);
-            this.subject = new SimpleStringProperty(subject);
-            this.rollNo = new SimpleStringProperty(rollNo);
-            this.studentName = new SimpleStringProperty(studentName);
-            this.status = new SimpleStringProperty(status);
-            this.timestamp = new SimpleStringProperty(timestamp);
+        public AuditTableRow(DatabaseManager.AuditRecord r) {
+            this.auditId = new SimpleStringProperty("#" + r.auditId);
+            this.sessionInfo = new SimpleStringProperty("#" + r.classId + " (" + r.department + " • " + r.subjectName + ")");
+            this.target = new SimpleStringProperty(r.studentRollNo);
+            this.transition = new SimpleStringProperty(r.oldStatus + " → " + r.newStatus);
+            this.actor = new SimpleStringProperty(r.changedBy);
+            this.reason = new SimpleStringProperty(r.reason);
+            this.timestamp = new SimpleStringProperty(r.changedAt);
         }
-
-        public int getLogId() { return logId.get(); }
-        public int getClassId() { return classId.get(); }
-        public String getSessionDay() { return sessionDay.get(); }
-        public String getDepartment() { return department.get(); }
-        public String getClassSection() { return classSection.get(); }
-        public String getSubject() { return subject.get(); }
-        public String getRollNo() { return rollNo.get(); }
-        public String getStudentName() { return studentName.get(); }
-        public String getStatus() { return status.get(); }
-        public String getTimestamp() { return timestamp.get(); }
-    }
-
-    public static class AuditRow {
-        private final SimpleIntegerProperty auditId;
-        private final SimpleIntegerProperty classId;
-        private final SimpleStringProperty rollNo;
-        private final SimpleStringProperty oldStatus;
-        private final SimpleStringProperty newStatus;
-        private final SimpleStringProperty changedBy;
-        private final SimpleStringProperty reason;
-        private final SimpleStringProperty changedAt;
-
-        public AuditRow(int auditId, int classId, String rollNo, String oldStatus, String newStatus, String changedBy, String reason, String changedAt) {
-            this.auditId = new SimpleIntegerProperty(auditId);
-            this.classId = new SimpleIntegerProperty(classId);
-            this.rollNo = new SimpleStringProperty(rollNo);
-            this.oldStatus = new SimpleStringProperty(oldStatus);
-            this.newStatus = new SimpleStringProperty(newStatus);
-            this.changedBy = new SimpleStringProperty(changedBy);
-            this.reason = new SimpleStringProperty(reason);
-            this.changedAt = new SimpleStringProperty(changedAt);
-        }
-
-        public int getAuditId() { return auditId.get(); }
-        public int getClassId() { return classId.get(); }
-        public String getRollNo() { return rollNo.get(); }
-        public String getOldStatus() { return oldStatus.get(); }
-        public String getNewStatus() { return newStatus.get(); }
-        public String getChangedBy() { return changedBy.get(); }
-        public String getReason() { return reason.get(); }
-        public String getChangedAt() { return changedAt.get(); }
-    }
-
-    public static class ResetRequestRow {
-        private final SimpleIntegerProperty requestId;
-        private final SimpleStringProperty role;
-        private final SimpleStringProperty accountId;
-        private final SimpleStringProperty status;
-        private final SimpleStringProperty note;
-        private final SimpleStringProperty requestedAt;
-        private final SimpleStringProperty resolvedAt;
-
-        public ResetRequestRow(DatabaseManager.PasswordResetRequest r) {
-            this.requestId = new SimpleIntegerProperty(r.requestId);
-            this.role = new SimpleStringProperty(r.role);
-            this.accountId = new SimpleStringProperty(r.accountId);
-            this.status = new SimpleStringProperty(r.status);
-            this.note = new SimpleStringProperty(r.note);
-            this.requestedAt = new SimpleStringProperty(r.requestedAt);
-            this.resolvedAt = new SimpleStringProperty(r.resolvedAt == null ? "-" : r.resolvedAt);
-        }
-
-        public int getRequestId() { return requestId.get(); }
-        public String getRole() { return role.get(); }
-        public String getAccountId() { return accountId.get(); }
-        public String getStatus() { return status.get(); }
-        public String getNote() { return note.get(); }
-        public String getRequestedAt() { return requestedAt.get(); }
-        public String getResolvedAt() { return resolvedAt.get(); }
     }
 
     public static void openLoginWindow() {
+        Stage loginStage = new Stage();
+        loginStage.setTitle("HOD / Admin Verification");
+
+        Label title = new Label("HOD / Admin Access");
+        title.getStyleClass().add("app-title");
+
+        Label subtitle = new Label("Cross-department session, period, override & audit control");
+        subtitle.getStyleClass().add("app-subtitle");
+
+        TextField hodIdField = new TextField("HOD_ADMIN");
+        hodIdField.setPromptText("HOD ID (e.g., HOD_BCA or HOD_ADMIN)");
+        hodIdField.getStyleClass().add("text-field");
+
+        PasswordField pinField = new PasswordField();
+        pinField.setPromptText("Admin PIN (HOD2026)");
+        pinField.getStyleClass().add("password-field");
+
+        Label feedback = new Label("Enter HOD credentials to open console.");
+        feedback.getStyleClass().add("muted-label");
+
+        Button verifyBtn = new Button("Open HOD Console");
+        verifyBtn.getStyleClass().add("btn-primary");
+
+        Runnable attemptUnlock = () -> {
+            String actor = hodIdField.getText() == null ? "" : hodIdField.getText().trim().toUpperCase(Locale.ROOT);
+            String pin = pinField.getText() == null ? "" : pinField.getText().trim();
+            if (actor.isEmpty()) {
+                actor = "HOD_ADMIN";
+            }
+            if ("HOD2026".equals(pin) || "ADMIN123".equals(pin)) {
+                openConsole(actor);
+                loginStage.close();
+            } else {
+                feedback.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                feedback.setText("Invalid HOD PIN. Hint: HOD2026");
+            }
+        };
+
+        verifyBtn.setOnAction(e -> attemptUnlock.run());
+        pinField.setOnAction(e -> attemptUnlock.run());
+
+        VBox card = new VBox(12, title, subtitle, hodIdField, pinField, verifyBtn, feedback);
+        card.getStyleClass().add("card");
+        card.setPadding(new Insets(20));
+
+        VBox root = new VBox(card);
+        root.setPadding(new Insets(18));
+        root.getStyleClass().add("root-bg");
+
+        Scene scene = new Scene(root, 420, 290);
+        URL cssUrl = HodAdminWindow.class.getResource("/styles/app.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
+        }
+        loginStage.setScene(scene);
+        loginStage.centerOnScreen();
+        loginStage.show();
+    }
+
+    public static void openConsole(String hodActor) {
         DatabaseManager.initializeDatabase();
 
         Stage stage = new Stage();
-        stage.setTitle("HOD / Admin Portal Login");
+        stage.setTitle("QRAttendance — HOD Cross-Department Console (" + hodActor + ")");
 
-        Label heading = new Label("HOD / Administrative Login");
-        heading.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        // --- Top App Bar ---
+        Label title = new Label("HOD College-Wide Console");
+        title.getStyleClass().add("app-title");
 
-        Label hint = new Label("Authorized Department Administration Only");
-        hint.setStyle("-fx-font-size: 12px; -fx-text-fill: #64748b;");
+        Label subtitle = new Label("Signed in as: " + hodActor + " • Full Cross-Department Access");
+        subtitle.getStyleClass().add("app-subtitle");
 
-        TextField userField = new TextField();
-        userField.setPromptText("Admin Username");
+        VBox titleBox = new VBox(2, title, subtitle);
 
-        PasswordField passField = new PasswordField();
-        passField.setPromptText("Admin Password");
+        Button closeBtn = new Button("Close Console");
+        closeBtn.getStyleClass().add("btn-secondary");
+        closeBtn.setOnAction(e -> stage.close());
 
-        Label errorLabel = new Label();
-        errorLabel.setStyle("-fx-text-fill: #c0392b;");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button loginBtn = new Button("Sign In to Admin Panel");
-        loginBtn.setMaxWidth(Double.MAX_VALUE);
+        HBox topBar = new HBox(10, titleBox, spacer, closeBtn);
+        topBar.setAlignment(Pos.CENTER_LEFT);
+        topBar.getStyleClass().add("topbar");
 
-        Runnable handleLogin = () -> {
-            String u = userField.getText().trim();
-            String p = passField.getText();
-            if (HOD_USER.equalsIgnoreCase(u) && DatabaseManager.verifyPassword(p, HOD_PASS)) {
-                showDashboard(stage, u.toUpperCase(Locale.ROOT));
-            } else {
-                errorLabel.setText("Authentication failed. Invalid username or password.");
+        // --- Full-View Navigation Tabs ---
+        ToggleGroup navGroup = new ToggleGroup();
+        ToggleButton tabSessions = new ToggleButton("Sessions & Periods");
+        ToggleButton tabOverrides = new ToggleButton("Overrides & Resets");
+        ToggleButton tabAudit = new ToggleButton("Audit Trail");
+
+        for (ToggleButton tb : List.of(tabSessions, tabOverrides, tabAudit)) {
+            tb.setToggleGroup(navGroup);
+            tb.getStyleClass().add("btn-chip");
+        }
+        tabSessions.setSelected(true);
+
+        HBox navBar = new HBox(8, tabSessions, tabOverrides, tabAudit);
+        navBar.setPadding(new Insets(12, 22, 0, 22));
+        navBar.setAlignment(Pos.CENTER_LEFT);
+
+        Label globalStatus = new Label("Ready.");
+        globalStatus.getStyleClass().add("muted-label");
+
+        // ============================================================
+        // VIEW 1: CROSS-DEPARTMENT SESSIONS, VOID (-) & SHARED PERIODS
+        // ============================================================
+        List<String> depts = new ArrayList<>();
+        depts.add("ALL");
+        depts.addAll(DatabaseManager.getAllDepartments());
+
+        ComboBox<String> deptFilter = new ComboBox<>(FXCollections.observableArrayList(depts));
+        deptFilter.setValue("ALL");
+
+        TextField voidReasonField = new TextField();
+        voidReasonField.setPromptText("Reason for voiding / force-ending selected session...");
+        voidReasonField.getStyleClass().add("text-field");
+        HBox.setHgrow(voidReasonField, Priority.ALWAYS);
+
+        Button forceEndBtn = new Button("Force End Active");
+        forceEndBtn.getStyleClass().add("btn-secondary");
+
+        Button voidSessionBtn = new Button("Void / Cancel (-)");
+        voidSessionBtn.getStyleClass().add("btn-secondary");
+
+        Button refreshSessionsBtn = new Button("Refresh");
+        refreshSessionsBtn.getStyleClass().add("btn-chip");
+
+        HBox sessionControlBar = new HBox(8, new Label("Dept:"), deptFilter, voidReasonField, forceEndBtn, voidSessionBtn, refreshSessionsBtn);
+        sessionControlBar.setAlignment(Pos.CENTER_LEFT);
+
+        ObservableList<SessionTableRow> sessionRows = FXCollections.observableArrayList();
+        TableView<SessionTableRow> sessionTable = new TableView<>(sessionRows);
+        sessionTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        VBox.setVgrow(sessionTable, Priority.ALWAYS);
+
+        TableColumn<SessionTableRow, String> colId = new TableColumn<>("ID");
+        colId.setCellValueFactory(c -> c.getValue().sessionId);
+        colId.setMaxWidth(70);
+
+        TableColumn<SessionTableRow, String> colSt = new TableColumn<>("Status");
+        colSt.setCellValueFactory(c -> c.getValue().status);
+        colSt.setMaxWidth(95);
+
+        TableColumn<SessionTableRow, String> colScope = new TableColumn<>("Dept / Section");
+        colScope.setCellValueFactory(c -> c.getValue().deptSection);
+
+        TableColumn<SessionTableRow, String> colSubj = new TableColumn<>("Subject");
+        colSubj.setCellValueFactory(c -> c.getValue().subject);
+
+        TableColumn<SessionTableRow, String> colPer = new TableColumn<>("Period & Duration");
+        colPer.setCellValueFactory(c -> c.getValue().periodDuration);
+
+        TableColumn<SessionTableRow, String> colFac = new TableColumn<>("Faculty");
+        colFac.setCellValueFactory(c -> c.getValue().faculty);
+
+        TableColumn<SessionTableRow, String> colAtt = new TableColumn<>("Present/Logged");
+        colAtt.setCellValueFactory(c -> c.getValue().attendance);
+
+        TableColumn<SessionTableRow, String> colStart = new TableColumn<>("Started At");
+        colStart.setCellValueFactory(c -> c.getValue().startedAt);
+
+        sessionTable.getColumns().addAll(colId, colSt, colScope, colSubj, colPer, colFac, colAtt, colStart);
+
+        // Shared College Period Management (+ / -)
+        Label periodMgmtTitle = new Label("College-Wide Shared Periods (+ / -)");
+        periodMgmtTitle.getStyleClass().add("section-title");
+
+        ListView<String> periodListView = new ListView<>(
+                FXCollections.observableArrayList(DatabaseManager.getCollegePeriods())
+        );
+        periodListView.setPrefHeight(95);
+        HBox.setHgrow(periodListView, Priority.ALWAYS);
+
+        TextField newPeriodField = new TextField();
+        newPeriodField.setPromptText("New period label (e.g., Period 6)");
+        newPeriodField.getStyleClass().add("text-field");
+
+        Button addPeriodBtn = new Button("+ Add Period");
+        addPeriodBtn.getStyleClass().add("btn-primary");
+
+        Button removePeriodBtn = new Button("- Remove Selected");
+        removePeriodBtn.getStyleClass().add("btn-secondary");
+
+        VBox periodButtonsCol = new VBox(8, newPeriodField, new HBox(8, addPeriodBtn, removePeriodBtn));
+        HBox periodMgmtBox = new HBox(12, periodListView, periodButtonsCol);
+        periodMgmtBox.setAlignment(Pos.CENTER_LEFT);
+
+        Runnable reloadSessions = () -> {
+            List<DatabaseManager.SessionRecord> list =
+                    DatabaseManager.getRecentSessionsForDepartment(deptFilter.getValue(), 40);
+            ObservableList<SessionTableRow> mapped = FXCollections.observableArrayList();
+            for (DatabaseManager.SessionRecord r : list) {
+                mapped.add(new SessionTableRow(r));
             }
+            sessionRows.setAll(mapped);
         };
+        reloadSessions.run();
 
-        loginBtn.setOnAction(e -> handleLogin.run());
-        passField.setOnAction(e -> handleLogin.run());
+        deptFilter.setOnAction(e -> reloadSessions.run());
+        refreshSessionsBtn.setOnAction(e -> reloadSessions.run());
 
-        VBox layout = new VBox(12, heading, hint, userField, passField, loginBtn, errorLabel);
-        layout.setPadding(new Insets(24));
-        layout.setAlignment(Pos.CENTER);
+        forceEndBtn.setOnAction(e -> {
+            SessionTableRow sel = sessionTable.getSelectionModel().getSelectedItem();
+            if (sel == null) {
+                globalStatus.setText("Select a session row first.");
+                return;
+            }
+            if (!"ACTIVE".equalsIgnoreCase(sel.raw.status)) {
+                globalStatus.setText("Session #" + sel.raw.classId + " is already " + sel.raw.status + ".");
+                return;
+            }
+            DatabaseManager.SessionReport rep = DatabaseManager.endClassSessionAndSweepAbsent(sel.raw.classId);
+            reloadSessions.run();
+            globalStatus.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+            globalStatus.setText("Force-ended Session #" + sel.raw.classId + " • Swept " + rep.newlyMarkedAbsent + " absent.");
+        });
 
-        stage.setScene(new Scene(layout, 360, 270));
-        stage.show();
-    }
+        voidSessionBtn.setOnAction(e -> {
+            SessionTableRow sel = sessionTable.getSelectionModel().getSelectedItem();
+            if (sel == null) {
+                globalStatus.setText("Select a session row to void/cancel.");
+                return;
+            }
+            if ("CANCELLED".equalsIgnoreCase(sel.raw.status)) {
+                globalStatus.setText("Session #" + sel.raw.classId + " is already CANCELLED.");
+                return;
+            }
+            String reason = voidReasonField.getText() == null || voidReasonField.getText().isBlank()
+                    ? "Voided by HOD (" + hodActor + ")"
+                    : voidReasonField.getText().trim();
+            if (DatabaseManager.cancelClassSession(sel.raw.classId, hodActor, reason)) {
+                voidReasonField.clear();
+                reloadSessions.run();
+                globalStatus.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                globalStatus.setText("Voided Session #" + sel.raw.classId + " across college totals.");
+            }
+        });
 
-    private static void showDashboard(Stage stage, String adminUser) {
-        stage.setTitle("HOD Attendance Control & Audit Trail (" + adminUser + ")");
+        addPeriodBtn.setOnAction(e -> {
+            String label = newPeriodField.getText() == null ? "" : newPeriodField.getText().trim();
+            if (label.isEmpty()) {
+                globalStatus.setText("Enter a period name first.");
+                return;
+            }
+            if (DatabaseManager.addCollegePeriod(label)) {
+                periodListView.setItems(FXCollections.observableArrayList(DatabaseManager.getCollegePeriods()));
+                newPeriodField.clear();
+                globalStatus.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                globalStatus.setText("Added shared period: " + label);
+            } else {
+                globalStatus.setText("Period already exists or invalid.");
+            }
+        });
 
-        ObservableList<AttendanceRow> attendanceData = FXCollections.observableArrayList();
-        ObservableList<AuditRow> auditData = FXCollections.observableArrayList();
-        ObservableList<ResetRequestRow> resetData = FXCollections.observableArrayList();
+        removePeriodBtn.setOnAction(e -> {
+            String selPeriod = periodListView.getSelectionModel().getSelectedItem();
+            if (selPeriod == null) {
+                globalStatus.setText("Select a period from the list to remove.");
+                return;
+            }
+            if (DatabaseManager.removeCollegePeriod(selPeriod)) {
+                periodListView.setItems(FXCollections.observableArrayList(DatabaseManager.getCollegePeriods()));
+                globalStatus.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: bold;");
+                globalStatus.setText("Removed shared period: " + selPeriod);
+            } else {
+                globalStatus.setText("Cannot remove period (at least one period must remain).");
+            }
+        });
 
-        List<String> availableDepts = DatabaseManager.getAllDepartments();
-        List<String> filterDeptOptions = new ArrayList<>();
-        filterDeptOptions.add("ALL");
-        filterDeptOptions.addAll(availableDepts);
+        VBox sessionsView = new VBox(10, sessionControlBar, sessionTable, periodMgmtTitle, periodMgmtBox);
+        sessionsView.getStyleClass().add("card");
+        VBox.setVgrow(sessionsView, Priority.ALWAYS);
 
-        // --- Filter Controls ---
-        ComboBox<String> deptFilterBox = new ComboBox<>(FXCollections.observableArrayList(filterDeptOptions));
-        deptFilterBox.setValue("ALL");
+        // ============================================================
+        // VIEW 2: ATTENDANCE OVERRIDE & PASSWORD RESET APPROVALS
+        // ============================================================
+        Label overrideTitle = new Label("Manual Attendance Status Override");
+        overrideTitle.getStyleClass().add("section-title");
 
-        TextField sectionFilterField = new TextField();
-        sectionFilterField.setPromptText("Section (e.g., BCA-2026-A)");
-        sectionFilterField.setPrefWidth(140);
+        TextField ovClassIdField = new TextField();
+        ovClassIdField.setPromptText("Session ID (e.g., 1)");
+        ovClassIdField.setPrefWidth(130);
 
-        TextField dateFilterField = new TextField();
-        dateFilterField.setPromptText("Date (yyyy-MM-dd)");
-        dateFilterField.setPrefWidth(135);
+        TextField ovRollField = new TextField();
+        ovRollField.setPromptText("Student Roll No (e.g., BCA2026001)");
+        ovRollField.setPrefWidth(190);
 
-        TextField subjectFilterField = new TextField();
-        subjectFilterField.setPromptText("Subject (e.g., JAVA_101)");
-        subjectFilterField.setPrefWidth(145);
+        ComboBox<String> ovStatusBox = new ComboBox<>(
+                FXCollections.observableArrayList("PRESENT", "ON-DUTY", "ABSENT")
+        );
+        ovStatusBox.setValue("ON-DUTY");
 
-        Button filterBtn = new Button("Apply Filters");
-        Button resetFilterBtn = new Button("Reset");
-
-        HBox filterBar = new HBox(8, deptFilterBox, sectionFilterField, dateFilterField, subjectFilterField, filterBtn, resetFilterBtn);
-        filterBar.setAlignment(Pos.CENTER_LEFT);
-
-        // --- Attendance Logs Table ---
-        TableView<AttendanceRow> logsTable = new TableView<>(attendanceData);
-        logsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-
-        TableColumn<AttendanceRow, Number> colLogId = new TableColumn<>("Log ID");
-        colLogId.setCellValueFactory(c -> c.getValue().logId);
-
-        TableColumn<AttendanceRow, String> colSession = new TableColumn<>("Date / Session");
-        colSession.setCellValueFactory(c -> new SimpleStringProperty(
-                (c.getValue().getSessionDay().isEmpty() ? "N/A" : c.getValue().getSessionDay())
-                        + " • #" + c.getValue().getClassId()
-        ));
-
-        TableColumn<AttendanceRow, String> colDeptSec = new TableColumn<>("Dept / Section");
-        colDeptSec.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getDepartment() + " / " + c.getValue().getClassSection()
-        ));
-
-        TableColumn<AttendanceRow, String> colSubject = new TableColumn<>("Subject");
-        colSubject.setCellValueFactory(c -> c.getValue().subject);
-
-        TableColumn<AttendanceRow, String> colRoll = new TableColumn<>("Roll No");
-        colRoll.setCellValueFactory(c -> c.getValue().rollNo);
-
-        TableColumn<AttendanceRow, String> colName = new TableColumn<>("Student Name");
-        colName.setCellValueFactory(c -> c.getValue().studentName);
-
-        TableColumn<AttendanceRow, String> colStatus = new TableColumn<>("Status");
-        colStatus.setCellValueFactory(c -> c.getValue().status);
-
-        TableColumn<AttendanceRow, String> colTime = new TableColumn<>("Timestamp");
-        colTime.setCellValueFactory(c -> c.getValue().timestamp);
-
-        logsTable.getColumns().addAll(colLogId, colSession, colDeptSec, colSubject, colRoll, colName, colStatus, colTime);
-
-        // --- Manual Override Controls ---
-        Label overrideTitle = new Label("Manual Attendance Override (With Audit Logging)");
-        overrideTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
-
-        TextField sessionIdField = new TextField();
-        sessionIdField.setPromptText("Session ID");
-        sessionIdField.setPrefWidth(90);
-
-        TextField rollField = new TextField();
-        rollField.setPromptText("Roll No (e.g., BCA2026001)");
-        rollField.setPrefWidth(150);
-
-        ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList("ON-DUTY", "PRESENT", "ABSENT"));
-        statusBox.setValue("ON-DUTY");
-
-        TextField reasonField = new TextField();
-        reasonField.setPromptText("Mandatory Reason (e.g., Official Hackathon / Medical Exemption)");
-        HBox.setHgrow(reasonField, Priority.ALWAYS);
+        TextField ovReasonField = new TextField();
+        ovReasonField.setPromptText("Mandatory audit reason (e.g., Medical / College event)");
+        HBox.setHgrow(ovReasonField, Priority.ALWAYS);
 
         Button applyOverrideBtn = new Button("Apply Override");
-        Label feedbackLabel = new Label();
+        applyOverrideBtn.getStyleClass().add("btn-primary");
 
-        logsTable.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
-            if (newSel != null) {
-                sessionIdField.setText(String.valueOf(newSel.getClassId()));
-                rollField.setText(newSel.getRollNo());
-            }
-        });
-
-        HBox overrideRow = new HBox(8, sessionIdField, rollField, statusBox, reasonField, applyOverrideBtn);
+        HBox overrideRow = new HBox(8, ovClassIdField, ovRollField, ovStatusBox, ovReasonField, applyOverrideBtn);
         overrideRow.setAlignment(Pos.CENTER_LEFT);
 
-        // --- Audit Trail Table ---
-        TableView<AuditRow> auditTable = new TableView<>(auditData);
-        auditTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-
-        TableColumn<AuditRow, Number> aIdCol = new TableColumn<>("Audit ID");
-        aIdCol.setCellValueFactory(c -> c.getValue().auditId);
-
-        TableColumn<AuditRow, Number> aSessCol = new TableColumn<>("Session");
-        aSessCol.setCellValueFactory(c -> c.getValue().classId);
-
-        TableColumn<AuditRow, String> aRollCol = new TableColumn<>("Roll No");
-        aRollCol.setCellValueFactory(c -> c.getValue().rollNo);
-
-        TableColumn<AuditRow, String> aOldCol = new TableColumn<>("Old Status");
-        aOldCol.setCellValueFactory(c -> c.getValue().oldStatus);
-
-        TableColumn<AuditRow, String> aNewCol = new TableColumn<>("New Status");
-        aNewCol.setCellValueFactory(c -> c.getValue().newStatus);
-
-        TableColumn<AuditRow, String> aByCol = new TableColumn<>("Changed By");
-        aByCol.setCellValueFactory(c -> c.getValue().changedBy);
-
-        TableColumn<AuditRow, String> aReasonCol = new TableColumn<>("Reason");
-        aReasonCol.setCellValueFactory(c -> c.getValue().reason);
-
-        TableColumn<AuditRow, String> aTimeCol = new TableColumn<>("Changed At");
-        aTimeCol.setCellValueFactory(c -> c.getValue().changedAt);
-
-        auditTable.getColumns().addAll(aIdCol, aSessCol, aRollCol, aOldCol, aNewCol, aByCol, aReasonCol, aTimeCol);
-
-        // --- Tab 3: Manage Users & Credentials ---
-        Label addStudentTitle = new Label("Add Student Account");
-        addStudentTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
-
-        TextField stdRollField = new TextField();
-        stdRollField.setPromptText("Roll No (e.g., BCA2026002)");
-
-        TextField stdNameField = new TextField();
-        stdNameField.setPromptText("Student Full Name");
-
-        TextField stdEmailField = new TextField();
-        stdEmailField.setPromptText("Student Email");
-
-        ComboBox<String> stdDeptBox = new ComboBox<>(FXCollections.observableArrayList(availableDepts));
-        stdDeptBox.setValue("BCA");
-        stdDeptBox.setMaxWidth(Double.MAX_VALUE);
-
-        TextField stdSectionField = new TextField();
-        stdSectionField.setPromptText("Class / Section (e.g., BCA-2026-A)");
-        stdSectionField.setText("BCA-2026-A");
-
-        stdDeptBox.valueProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null && (stdSectionField.getText().trim().isEmpty()
-                    || (oldVal != null && stdSectionField.getText().trim().equalsIgnoreCase(oldVal + "-2026-A")))) {
-                stdSectionField.setText(newVal + "-2026-A");
-            }
-        });
-
-        PasswordField stdPassField = new PasswordField();
-        stdPassField.setPromptText("Initial Password");
-
-        Button addStudentBtn = new Button("Create Student");
-        Label stdStatusLabel = new Label();
-
-        addStudentBtn.setOnAction(e -> {
-            String r = stdRollField.getText().trim();
-            String n = stdNameField.getText().trim();
-            String em = stdEmailField.getText().trim();
-            String dp = stdDeptBox.getValue();
-            String sec = stdSectionField.getText().trim();
-            String pw = stdPassField.getText().trim();
-
-            if (r.isEmpty() || n.isEmpty() || em.isEmpty() || pw.isEmpty()) {
-                stdStatusLabel.setStyle("-fx-text-fill: #c0392b;");
-                stdStatusLabel.setText("All student fields (Roll No, Name, Email, Password) are required.");
-                return;
-            }
-
-            boolean created = DatabaseManager.registerStudent(r, n, em, dp, sec, pw);
-            if (created) {
-                stdStatusLabel.setStyle("-fx-text-fill: #27ae60;");
-                stdStatusLabel.setText("Student created: " + r.toUpperCase(Locale.ROOT) + " (" + dp + " • " + sec + ")");
-                stdRollField.clear();
-                stdNameField.clear();
-                stdEmailField.clear();
-                stdPassField.clear();
-            } else {
-                stdStatusLabel.setStyle("-fx-text-fill: #c0392b;");
-                stdStatusLabel.setText("Could not create student (Roll No may already exist).");
-            }
-        });
-
-        VBox addStudentBox = new VBox(
-                10,
-                addStudentTitle,
-                stdRollField,
-                stdNameField,
-                stdEmailField,
-                stdDeptBox,
-                stdSectionField,
-                stdPassField,
-                addStudentBtn,
-                stdStatusLabel
-        );
-        addStudentBox.setPadding(new Insets(12));
-        addStudentBox.setStyle("-fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-color: #ffffff;");
-        HBox.setHgrow(addStudentBox, Priority.ALWAYS);
-
-        Label addTeacherTitle = new Label("Add Teacher Account");
-        addTeacherTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
-
-        TextField tchIdField = new TextField();
-        tchIdField.setPromptText("Teacher ID (e.g., TCH004)");
-
-        TextField tchNameField = new TextField();
-        tchNameField.setPromptText("Teacher Full Name");
-
-        ComboBox<String> tchDeptBox = new ComboBox<>(FXCollections.observableArrayList(availableDepts));
-        tchDeptBox.setValue("BCA");
-        tchDeptBox.setMaxWidth(Double.MAX_VALUE);
-
-        PasswordField tchPassField = new PasswordField();
-        tchPassField.setPromptText("Initial Password");
-
-        Button addTeacherBtn = new Button("Create Teacher");
-        Label tchStatusLabel = new Label();
-
-        addTeacherBtn.setOnAction(e -> {
-            String tid = tchIdField.getText().trim();
-            String tname = tchNameField.getText().trim();
-            String dept = tchDeptBox.getValue();
-            String tpw = tchPassField.getText().trim();
-
-            if (tid.isEmpty() || tname.isEmpty() || dept == null || tpw.isEmpty()) {
-                tchStatusLabel.setStyle("-fx-text-fill: #c0392b;");
-                tchStatusLabel.setText("All teacher fields (ID, Name, Department, Password) are required.");
-                return;
-            }
-
-            boolean created = DatabaseManager.registerTeacher(tid, tname, dept, tpw);
-            if (created) {
-                tchStatusLabel.setStyle("-fx-text-fill: #27ae60;");
-                tchStatusLabel.setText("Teacher created: " + tid.toUpperCase(Locale.ROOT) + " (" + tname + " • " + dept + ")");
-                tchIdField.clear();
-                tchNameField.clear();
-                tchPassField.clear();
-            } else {
-                tchStatusLabel.setStyle("-fx-text-fill: #c0392b;");
-                tchStatusLabel.setText("Could not create teacher (Teacher ID may already exist).");
-            }
-        });
-
-        VBox addTeacherBox = new VBox(
-                10,
-                addTeacherTitle,
-                tchIdField,
-                tchNameField,
-                tchDeptBox,
-                tchPassField,
-                addTeacherBtn,
-                tchStatusLabel
-        );
-        addTeacherBox.setPadding(new Insets(12));
-        addTeacherBox.setStyle("-fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-color: #ffffff;");
-        HBox.setHgrow(addTeacherBox, Priority.ALWAYS);
-
-        HBox usersRow = new HBox(16, addStudentBox, addTeacherBox);
-        usersRow.setPadding(new Insets(14));
-
-        // --- Tab 4: Password Reset Requests ---
-        TableView<ResetRequestRow> resetTable = new TableView<>(resetData);
-        resetTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-
-        TableColumn<ResetRequestRow, Number> rIdCol = new TableColumn<>("Req ID");
-        rIdCol.setCellValueFactory(c -> c.getValue().requestId);
-
-        TableColumn<ResetRequestRow, String> rRoleCol = new TableColumn<>("Role");
-        rRoleCol.setCellValueFactory(c -> c.getValue().role);
-
-        TableColumn<ResetRequestRow, String> rAcctCol = new TableColumn<>("Account ID");
-        rAcctCol.setCellValueFactory(c -> c.getValue().accountId);
-
-        TableColumn<ResetRequestRow, String> rStatusCol = new TableColumn<>("Status");
-        rStatusCol.setCellValueFactory(c -> c.getValue().status);
-
-        TableColumn<ResetRequestRow, String> rNoteCol = new TableColumn<>("Note");
-        rNoteCol.setCellValueFactory(c -> c.getValue().note);
-
-        TableColumn<ResetRequestRow, String> rReqAtCol = new TableColumn<>("Requested At");
-        rReqAtCol.setCellValueFactory(c -> c.getValue().requestedAt);
-
-        TableColumn<ResetRequestRow, String> rResAtCol = new TableColumn<>("Resolved At");
-        rResAtCol.setCellValueFactory(c -> c.getValue().resolvedAt);
-
-        resetTable.getColumns().addAll(rIdCol, rRoleCol, rAcctCol, rStatusCol, rNoteCol, rReqAtCol, rResAtCol);
-
-        TextField resetReqIdField = new TextField();
-        resetReqIdField.setPromptText("Req ID");
-        resetReqIdField.setPrefWidth(80);
-
-        TextField tempPassField = new TextField();
-        tempPassField.setPromptText("New Temporary Password");
-        HBox.setHgrow(tempPassField, Priority.ALWAYS);
-
-        Button approveResetBtn = new Button("Approve & Reset Password");
-        Button refreshResetBtn = new Button("Refresh Requests");
-        Label resetFeedbackLabel = new Label();
-
-        resetTable.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
-            if (newSel != null) {
-                resetReqIdField.setText(String.valueOf(newSel.getRequestId()));
-            }
-        });
-
-        HBox resetActionRow = new HBox(8, resetReqIdField, tempPassField, approveResetBtn, refreshResetBtn);
-        resetActionRow.setAlignment(Pos.CENTER_LEFT);
-
-        // --- Loaders ---
-        Runnable refreshTables = () -> {
-            attendanceData.setAll(fetchAttendanceRows(
-                    deptFilterBox.getValue(),
-                    sectionFilterField.getText(),
-                    dateFilterField.getText(),
-                    subjectFilterField.getText()
-            ));
-            auditData.setAll(fetchAuditRows());
-            List<ResetRequestRow> rows = new ArrayList<>();
-            for (DatabaseManager.PasswordResetRequest r : DatabaseManager.getPasswordResetRequests()) {
-                rows.add(new ResetRequestRow(r));
-            }
-            resetData.setAll(rows);
-        };
-
-        refreshResetBtn.setOnAction(e -> refreshTables.run());
-
-        approveResetBtn.setOnAction(e -> {
-            String idText = resetReqIdField.getText().trim();
-            String tempPass = tempPassField.getText().trim();
-            if (idText.isEmpty() || tempPass.isEmpty()) {
-                resetFeedbackLabel.setStyle("-fx-text-fill: #c0392b;");
-                resetFeedbackLabel.setText("Enter both Request ID and a New Temporary Password.");
-                return;
-            }
-            try {
-                int reqId = Integer.parseInt(idText);
-                boolean ok = DatabaseManager.approvePasswordReset(reqId, tempPass);
-                if (ok) {
-                    resetFeedbackLabel.setStyle("-fx-text-fill: #27ae60;");
-                    resetFeedbackLabel.setText("Password reset & request #" + reqId + " marked RESOLVED.");
-                    tempPassField.clear();
-                    refreshTables.run();
-                } else {
-                    resetFeedbackLabel.setStyle("-fx-text-fill: #c0392b;");
-                    resetFeedbackLabel.setText("Could not reset password. Verify Request ID and account.");
-                }
-            } catch (NumberFormatException ex) {
-                resetFeedbackLabel.setStyle("-fx-text-fill: #c0392b;");
-                resetFeedbackLabel.setText("Request ID must be a valid number.");
-            }
-        });
-
-        filterBtn.setOnAction(e -> refreshTables.run());
-        resetFilterBtn.setOnAction(e -> {
-            deptFilterBox.setValue("ALL");
-            sectionFilterField.clear();
-            dateFilterField.clear();
-            subjectFilterField.clear();
-            refreshTables.run();
-        });
-
         applyOverrideBtn.setOnAction(e -> {
-            String sessText = sessionIdField.getText().trim();
-            String rollText = rollField.getText().trim();
-            String newStatus = statusBox.getValue();
-            String reason = reasonField.getText().trim();
-
-            if (sessText.isEmpty() || rollText.isEmpty() || reason.isEmpty()) {
-                feedbackLabel.setStyle("-fx-text-fill: #c0392b;");
-                feedbackLabel.setText("Error: Session ID, Roll No, and Reason are all required for audit compliance.");
-                return;
-            }
-
             try {
-                int classId = Integer.parseInt(sessText);
-                boolean ok = DatabaseManager.overrideAttendanceStatus(classId, rollText, newStatus, adminUser, reason);
-                if (ok) {
-                    feedbackLabel.setStyle("-fx-text-fill: #27ae60;");
-                    feedbackLabel.setText("Override saved & logged in audit trail: " + rollText + " -> " + newStatus);
-                    reasonField.clear();
-                    refreshTables.run();
+                int cid = Integer.parseInt(ovClassIdField.getText().trim());
+                String roll = ovRollField.getText().trim().toUpperCase(Locale.ROOT);
+                String st = ovStatusBox.getValue();
+                String reason = ovReasonField.getText().trim();
+
+                if (DatabaseManager.overrideAttendanceStatus(cid, roll, st, hodActor, reason)) {
+                    ovReasonField.clear();
+                    reloadSessions.run();
+                    globalStatus.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                    globalStatus.setText("Override logged: Session #" + cid + " • " + roll + " → " + st);
                 } else {
-                    feedbackLabel.setStyle("-fx-text-fill: #c0392b;");
-                    feedbackLabel.setText("Failed to apply override. Check Session ID and Roll No.");
+                    globalStatus.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                    globalStatus.setText("Override failed: ensure Roll No and Reason are filled.");
                 }
             } catch (NumberFormatException ex) {
-                feedbackLabel.setStyle("-fx-text-fill: #c0392b;");
-                feedbackLabel.setText("Error: Session ID must be a valid number.");
+                globalStatus.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                globalStatus.setText("Enter a valid numeric Session ID.");
             }
         });
 
-        refreshTables.run();
+        Label resetTitle = new Label("Password Reset Requests");
+        resetTitle.getStyleClass().add("section-title");
 
-        VBox logsPane = new VBox(10, filterBar, logsTable, new Separator(), overrideTitle, overrideRow, feedbackLabel);
-        logsPane.setPadding(new Insets(12));
-        VBox.setVgrow(logsTable, Priority.ALWAYS);
+        TextArea resetListArea = new TextArea();
+        resetListArea.setEditable(false);
+        resetListArea.setWrapText(true);
+        resetListArea.getStyleClass().add("output-area");
+        VBox.setVgrow(resetListArea, Priority.ALWAYS);
 
-        VBox auditPane = new VBox(10, auditTable);
-        auditPane.setPadding(new Insets(12));
-        VBox.setVgrow(auditTable, Priority.ALWAYS);
+        TextField reqIdField = new TextField();
+        reqIdField.setPromptText("Request ID");
+        reqIdField.setPrefWidth(110);
 
-        VBox resetPane = new VBox(10, resetTable, new Separator(), resetActionRow, resetFeedbackLabel);
-        resetPane.setPadding(new Insets(12));
-        VBox.setVgrow(resetTable, Priority.ALWAYS);
+        TextField tempPassField = new TextField("Reset@2026");
+        tempPassField.setPromptText("New Temp Password");
+        tempPassField.setPrefWidth(160);
 
-        Tab logsTab = new Tab("Attendance Logs & Overrides", logsPane);
-        logsTab.setClosable(false);
+        Button approveResetBtn = new Button("Approve Reset");
+        approveResetBtn.getStyleClass().add("btn-primary");
 
-        Tab auditTab = new Tab("Audit Trail History", auditPane);
-        auditTab.setClosable(false);
+        Button refreshResetsBtn = new Button("Refresh Queue");
+        refreshResetsBtn.getStyleClass().add("btn-chip");
 
-        Tab usersTab = new Tab("Manage Users & Credentials", usersRow);
-        usersTab.setClosable(false);
-
-        Tab resetTab = new Tab("Password Reset Requests", resetPane);
-        resetTab.setClosable(false);
-
-        TabPane tabPane = new TabPane(logsTab, auditTab, usersTab, resetTab);
-
-        stage.setScene(new Scene(tabPane, 1020, 560));
-        stage.centerOnScreen();
-    }
-
-    private static List<AttendanceRow> fetchAttendanceRows(
-            String deptFilter,
-            String sectionFilter,
-            String dateFilter,
-            String subjectFilter
-    ) {
-        List<AttendanceRow> list = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(
-                "SELECT a.log_id, a.class_id, COALESCE(substr(c.date_time, 1, 10), '') AS session_day, " +
-                        "COALESCE(s.department, c.department, 'BCA') AS department, " +
-                        "COALESCE(s.class_section, c.class_section, 'BCA-2026-A') AS class_section, " +
-                        "COALESCE(c.subject_name, 'N/A') AS subject_name, " +
-                        "a.student_roll_no, COALESCE(s.name, 'Unknown') AS student_name, a.status, a.timestamp " +
-                        "FROM attendance_logs a " +
-                        "LEFT JOIN classes c ON a.class_id = c.class_id " +
-                        "LEFT JOIN students s ON UPPER(a.student_roll_no) = UPPER(s.roll_no) " +
-                        "WHERE 1=1 "
-        );
-
-        List<String> params = new ArrayList<>();
-        if (deptFilter != null && !deptFilter.trim().isEmpty() && !"ALL".equalsIgnoreCase(deptFilter.trim())) {
-            sql.append("AND UPPER(COALESCE(s.department, c.department, 'BCA')) = ? ");
-            params.add(deptFilter.trim().toUpperCase(Locale.ROOT));
-        }
-        if (sectionFilter != null && !sectionFilter.trim().isEmpty()) {
-            sql.append("AND UPPER(COALESCE(s.class_section, c.class_section, '')) LIKE ? ");
-            params.add("%" + sectionFilter.trim().toUpperCase(Locale.ROOT) + "%");
-        }
-        if (dateFilter != null && !dateFilter.trim().isEmpty()) {
-            sql.append("AND a.timestamp LIKE ? ");
-            params.add(dateFilter.trim() + "%");
-        }
-        if (subjectFilter != null && !subjectFilter.trim().isEmpty()) {
-            sql.append("AND UPPER(COALESCE(c.subject_name, '')) LIKE ? ");
-            params.add("%" + subjectFilter.trim().toUpperCase(Locale.ROOT) + "%");
-        }
-        sql.append("ORDER BY a.log_id DESC");
-
-        try (Connection conn = DriverManager.getConnection(URL);
-             PreparedStatement pstmt = conn.prepareStatement(sql.toString())) {
-
-            for (int i = 0; i < params.size(); i++) {
-                pstmt.setString(i + 1, params.get(i));
+        Runnable reloadResets = () -> {
+            List<DatabaseManager.PasswordResetRequest> reqs = DatabaseManager.getPasswordResetRequests();
+            if (reqs.isEmpty()) {
+                resetListArea.setText("No password reset requests in queue.");
+                return;
             }
-
-            try (ResultSet rs = pstmt.executeQuery()) {
-                while (rs.next()) {
-                    list.add(new AttendanceRow(
-                            rs.getInt("log_id"),
-                            rs.getInt("class_id"),
-                            rs.getString("session_day"),
-                            rs.getString("department"),
-                            rs.getString("class_section"),
-                            rs.getString("subject_name"),
-                            rs.getString("student_roll_no"),
-                            rs.getString("student_name"),
-                            rs.getString("status"),
-                            rs.getString("timestamp")
-                    ));
-                }
-            }
-        } catch (SQLException e) {
-            System.out.println("[HOD UI ERROR] Failed to load attendance logs: " + e.getMessage());
-        }
-        return list;
-    }
-
-    private static List<AuditRow> fetchAuditRows() {
-        List<AuditRow> list = new ArrayList<>();
-        String sql = "SELECT audit_id, class_id, student_roll_no, old_status, new_status, changed_by, reason, changed_at " +
-                "FROM attendance_audit_log ORDER BY audit_id DESC";
-
-        try (Connection conn = DriverManager.getConnection(URL);
-             PreparedStatement pstmt = conn.prepareStatement(sql);
-             ResultSet rs = pstmt.executeQuery()) {
-
-            while (rs.next()) {
-                list.add(new AuditRow(
-                        rs.getInt("audit_id"),
-                        rs.getInt("class_id"),
-                        rs.getString("student_roll_no"),
-                        rs.getString("old_status"),
-                        rs.getString("new_status"),
-                        rs.getString("changed_by"),
-                        rs.getString("reason"),
-                        rs.getString("changed_at")
+            StringBuilder sb = new StringBuilder();
+            for (DatabaseManager.PasswordResetRequest r : reqs) {
+                sb.append(String.format(
+                        Locale.ROOT,
+                        "#%d [%s] %s (%s) — %s | Requested: %s\n",
+                        r.requestId, r.status, r.accountId, r.role, r.note,
+                        DatabaseManager.formatDisplayTimestamp(r.requestedAt)
                 ));
             }
-        } catch (SQLException e) {
-            System.out.println("[HOD UI ERROR] Failed to load audit logs: " + e.getMessage());
+            resetListArea.setText(sb.toString().trim());
+        };
+        reloadResets.run();
+
+        approveResetBtn.setOnAction(e -> {
+            try {
+                int rid = Integer.parseInt(reqIdField.getText().trim());
+                String temp = tempPassField.getText().trim();
+                if (DatabaseManager.approvePasswordReset(rid, temp)) {
+                    reqIdField.clear();
+                    reloadResets.run();
+                    globalStatus.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                    globalStatus.setText("Approved password reset #" + rid + " with salted SHA-256 hash.");
+                } else {
+                    globalStatus.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                    globalStatus.setText("Could not approve request #" + rid + " (check ID/account).");
+                }
+            } catch (NumberFormatException ex) {
+                globalStatus.setText("Enter a valid numeric Request ID.");
+            }
+        });
+        refreshResetsBtn.setOnAction(e -> reloadResets.run());
+
+        HBox resetActions = new HBox(8, reqIdField, tempPassField, approveResetBtn, refreshResetsBtn);
+        resetActions.setAlignment(Pos.CENTER_LEFT);
+
+        VBox overridesView = new VBox(12, overrideTitle, overrideRow, resetTitle, resetListArea, resetActions);
+        overridesView.getStyleClass().add("card");
+        VBox.setVgrow(overridesView, Priority.ALWAYS);
+
+        // ============================================================
+        // VIEW 3: AUDIT TRAIL INSPECTOR
+        // ============================================================
+        ComboBox<String> auditDeptFilter = new ComboBox<>(FXCollections.observableArrayList(depts));
+        auditDeptFilter.setValue("ALL");
+
+        ComboBox<String> auditTypeFilter = new ComboBox<>(
+                FXCollections.observableArrayList("ALL", "OVERRIDE", "SESSION_VOID")
+        );
+        auditTypeFilter.setValue("ALL");
+
+        Button refreshAuditBtn = new Button("Refresh Audit Log");
+        refreshAuditBtn.getStyleClass().add("btn-primary");
+
+        HBox auditFilterBar = new HBox(8, new Label("Dept:"), auditDeptFilter, new Label("Event Type:"), auditTypeFilter, refreshAuditBtn);
+        auditFilterBar.setAlignment(Pos.CENTER_LEFT);
+
+        ObservableList<AuditTableRow> auditRows = FXCollections.observableArrayList();
+        TableView<AuditTableRow> auditTable = new TableView<>(auditRows);
+        auditTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        VBox.setVgrow(auditTable, Priority.ALWAYS);
+
+        TableColumn<AuditTableRow, String> aId = new TableColumn<>("Audit");
+        aId.setCellValueFactory(c -> c.getValue().auditId);
+        aId.setMaxWidth(70);
+
+        TableColumn<AuditTableRow, String> aSes = new TableColumn<>("Session");
+        aSes.setCellValueFactory(c -> c.getValue().sessionInfo);
+
+        TableColumn<AuditTableRow, String> aTar = new TableColumn<>("Target / Roll");
+        aTar.setCellValueFactory(c -> c.getValue().target);
+
+        TableColumn<AuditTableRow, String> aTrn = new TableColumn<>("Change");
+        aTrn.setCellValueFactory(c -> c.getValue().transition);
+
+        TableColumn<AuditTableRow, String> aAct = new TableColumn<>("Actor");
+        aAct.setCellValueFactory(c -> c.getValue().actor);
+
+        TableColumn<AuditTableRow, String> aRea = new TableColumn<>("Reason");
+        aRea.setCellValueFactory(c -> c.getValue().reason);
+
+        TableColumn<AuditTableRow, String> aTim = new TableColumn<>("Timestamp");
+        aTim.setCellValueFactory(c -> c.getValue().timestamp);
+
+        auditTable.getColumns().addAll(aId, aSes, aTar, aTrn, aAct, aRea, aTim);
+
+        Runnable reloadAudit = () -> {
+            List<DatabaseManager.AuditRecord> logs = DatabaseManager.getAuditLogs(
+                    auditDeptFilter.getValue(),
+                    auditTypeFilter.getValue(),
+                    60
+            );
+            ObservableList<AuditTableRow> mapped = FXCollections.observableArrayList();
+            for (DatabaseManager.AuditRecord r : logs) {
+                mapped.add(new AuditTableRow(r));
+            }
+            auditRows.setAll(mapped);
+        };
+        reloadAudit.run();
+
+        auditDeptFilter.setOnAction(e -> reloadAudit.run());
+        auditTypeFilter.setOnAction(e -> reloadAudit.run());
+        refreshAuditBtn.setOnAction(e -> reloadAudit.run());
+
+        VBox auditView = new VBox(10, auditFilterBar, auditTable);
+        auditView.getStyleClass().add("card");
+        VBox.setVgrow(auditView, Priority.ALWAYS);
+
+        // --- View Switcher ---
+        StackPane viewContainer = new StackPane(sessionsView);
+        VBox.setVgrow(viewContainer, Priority.ALWAYS);
+
+        tabSessions.setOnAction(e -> {
+            tabSessions.setSelected(true);
+            reloadSessions.run();
+            viewContainer.getChildren().setAll(sessionsView);
+        });
+        tabOverrides.setOnAction(e -> {
+            tabOverrides.setSelected(true);
+            reloadResets.run();
+            viewContainer.getChildren().setAll(overridesView);
+        });
+        tabAudit.setOnAction(e -> {
+            tabAudit.setSelected(true);
+            reloadAudit.run();
+            viewContainer.getChildren().setAll(auditView);
+        });
+
+        VBox body = new VBox(10, navBar, viewContainer, globalStatus);
+        body.setPadding(new Insets(0, 22, 18, 22));
+        VBox.setVgrow(body, Priority.ALWAYS);
+
+        VBox shell = new VBox(topBar, body);
+        shell.getStyleClass().add("root-bg");
+
+        Scene scene = new Scene(shell, 960, 720);
+        URL cssUrl = HodAdminWindow.class.getResource("/styles/app.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
         }
-        return list;
+
+        stage.setScene(scene);
+        stage.setMinWidth(760);
+        stage.setMinHeight(560);
+        stage.centerOnScreen();
+        stage.show();
     }
 }

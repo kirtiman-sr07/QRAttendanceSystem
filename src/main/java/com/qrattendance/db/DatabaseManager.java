@@ -21,7 +21,10 @@ import java.util.Map;
 import java.util.Set;
 
 public class DatabaseManager {
-    private static final String URL = "jdbc:sqlite:attendance.db";
+    private static String dbUrl() {
+        return AppConfig.getDbJdbcUrl();
+    }
+
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final DateTimeFormatter TS_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -281,7 +284,7 @@ public class DatabaseManager {
     }
 
     public static void initializeDatabase() {
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              Statement stmt = conn.createStatement()) {
 
             String studentsSql = "CREATE TABLE IF NOT EXISTS students (" +
@@ -437,7 +440,7 @@ public class DatabaseManager {
     public static List<String> getCollegePeriods() {
         List<String> periods = new ArrayList<>();
         String sql = "SELECT period_name FROM college_periods ORDER BY sort_order ASC, period_id ASC";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
             while (rs.next()) {
@@ -457,7 +460,7 @@ public class DatabaseManager {
             return false;
         }
         String clean = periodName.trim();
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             int nextOrder = 1;
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM college_periods")) {
@@ -482,7 +485,7 @@ public class DatabaseManager {
         if (periodName == null || periodName.trim().isEmpty()) {
             return false;
         }
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM college_periods")) {
                 if (rs.next() && rs.getInt(1) <= 1) {
@@ -584,7 +587,7 @@ public class DatabaseManager {
         String sql = "INSERT INTO classes (subject_name, teacher_name, department, class_section, period_name, duration_mins, date_time, status) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             pstmt.setString(1, subjectName);
@@ -621,7 +624,7 @@ public class DatabaseManager {
         String actor = (cancelledBy == null || cancelledBy.isBlank()) ? "FACULTY" : cancelledBy.trim();
         String why = (reason == null || reason.isBlank()) ? "Session voided / cancelled" : reason.trim();
 
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             conn.setAutoCommit(false);
 
             int updated;
@@ -666,7 +669,7 @@ public class DatabaseManager {
         int durationMins = 50;
         String startedAt = nowStr;
 
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             conn.setAutoCommit(false);
 
             try (PreparedStatement sel = conn.prepareStatement(
@@ -815,7 +818,7 @@ public class DatabaseManager {
         }
         sql.append("GROUP BY c.class_id ORDER BY c.class_id DESC LIMIT ").append(Math.max(1, limit));
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setString(i + 1, params.get(i));
@@ -904,7 +907,7 @@ public class DatabaseManager {
 
     public static int getDailySessionNumber(String datePrefix) {
         String sql = "SELECT COUNT(*) FROM classes WHERE date_time LIKE ? AND UPPER(COALESCE(status, 'ACTIVE')) <> 'CANCELLED'";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, datePrefix + "%");
             try (ResultSet rs = pstmt.executeQuery()) {
@@ -924,7 +927,7 @@ public class DatabaseManager {
         }
         String sql = "SELECT password_hash FROM students WHERE UPPER(roll_no) = ?";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
             pstmt.setString(1, rollNo.trim().toUpperCase(Locale.ROOT));
@@ -968,7 +971,7 @@ public class DatabaseManager {
 
         String sql = "INSERT INTO students (roll_no, name, email, department, class_section, password_hash) " +
                 "VALUES (?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, rollNo.trim().toUpperCase(Locale.ROOT));
             pstmt.setString(2, name.trim());
@@ -990,7 +993,7 @@ public class DatabaseManager {
             return false;
         }
         String sql = "INSERT INTO teachers (teacher_id, name, department, password_hash) VALUES (?, ?, ?, ?)";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, teacherId.trim().toUpperCase(Locale.ROOT));
             pstmt.setString(2, name.trim());
@@ -1010,7 +1013,7 @@ public class DatabaseManager {
         depts.add("BBA");
         depts.add("EC");
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              Statement st = conn.createStatement()) {
             try (ResultSet rs = st.executeQuery("SELECT DISTINCT UPPER(TRIM(department)) AS d FROM students WHERE department IS NOT NULL AND TRIM(department) <> ''")) {
                 while (rs.next()) {
@@ -1048,7 +1051,7 @@ public class DatabaseManager {
         }
         sql.append("ORDER BY sec ASC");
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setString(i + 1, params.get(i));
@@ -1091,7 +1094,7 @@ public class DatabaseManager {
         }
         sql.append("ORDER BY department ASC, class_section ASC, roll_no ASC");
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setString(i + 1, params.get(i));
@@ -1159,7 +1162,7 @@ public class DatabaseManager {
         sql.append("GROUP BY s.roll_no, s.name, s.email, s.department, s.class_section " +
                 "ORDER BY department ASC, class_section ASC, s.roll_no ASC");
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setString(i + 1, params.get(i));
@@ -1203,7 +1206,7 @@ public class DatabaseManager {
         String cleanRoll = rollNo.trim().toUpperCase(Locale.ROOT);
         StringBuilder out = new StringBuilder();
 
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             String name = "Unknown";
             String dept = "BCA";
             String sec = "BCA-2026-A";
@@ -1305,7 +1308,7 @@ public class DatabaseManager {
             return null;
         }
         String sql = "SELECT teacher_id, name, department, password_hash FROM teachers WHERE UPPER(teacher_id) = ?";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, teacherId.trim().toUpperCase(Locale.ROOT));
             try (ResultSet rs = pstmt.executeQuery()) {
@@ -1338,7 +1341,7 @@ public class DatabaseManager {
 
         String sql = "INSERT INTO password_reset_requests (role, account_id, note, status, requested_at) " +
                 "VALUES (?, ?, ?, 'PENDING', ?)";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, cleanRole);
             pstmt.setString(2, cleanAccount);
@@ -1356,7 +1359,7 @@ public class DatabaseManager {
         List<PasswordResetRequest> list = new ArrayList<>();
         String sql = "SELECT request_id, role, account_id, note, status, requested_at, resolved_at " +
                 "FROM password_reset_requests ORDER BY request_id DESC";
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {
@@ -1385,7 +1388,7 @@ public class DatabaseManager {
         String selectSql = "SELECT role, account_id, status FROM password_reset_requests WHERE request_id = ?";
         String resolveSql = "UPDATE password_reset_requests SET status = 'RESOLVED', resolved_at = ? WHERE request_id = ?";
 
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             conn.setAutoCommit(false);
 
             String role;
@@ -1441,7 +1444,7 @@ public class DatabaseManager {
     public static void getAllStudents() {
         String sql = "SELECT * FROM students";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
@@ -1462,7 +1465,7 @@ public class DatabaseManager {
     public static void addStudent(String rollNo, String name, String email, String passwordHash) {
         String sql = "INSERT INTO students (roll_no, name, email, department, class_section, password_hash) VALUES (?, ?, ?, 'BCA', 'BCA-2026-A', ?)";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
             pstmt.setString(1, rollNo);
@@ -1489,7 +1492,7 @@ public class DatabaseManager {
     public static void updateAttendanceStatus(String rollNo, int classId, String newStatus) {
         String sql = "UPDATE attendance_logs SET status = ? WHERE student_roll_no = ? AND class_id = ?";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
             pstmt.setString(1, newStatus);
@@ -1533,7 +1536,7 @@ public class DatabaseManager {
                 "(class_id, student_roll_no, old_status, new_status, changed_by, reason, changed_at) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-        try (Connection conn = DriverManager.getConnection(URL)) {
+        try (Connection conn = DriverManager.getConnection(dbUrl())) {
             conn.setAutoCommit(false);
 
             String oldStatus = "ABSENT";
@@ -1597,7 +1600,7 @@ public class DatabaseManager {
                 "WHERE UPPER(COALESCE(c.status, 'ACTIVE')) <> 'CANCELLED' " +
                 "GROUP BY a.student_roll_no";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
@@ -1627,7 +1630,7 @@ public class DatabaseManager {
     public static LogStatus addAttendanceLog(int classId, String studentRollNo, String status, String timestamp) {
         String sql = "INSERT INTO attendance_logs (class_id, student_roll_no, status, timestamp) VALUES (?, ?, ?, ?)";
 
-        try (Connection conn = DriverManager.getConnection(URL);
+        try (Connection conn = DriverManager.getConnection(dbUrl());
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
             pstmt.setInt(1, classId);

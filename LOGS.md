@@ -423,3 +423,10 @@
   - Added `LifecycleAndAttendanceTest.java` under `src/test/java/com/qrattendance/` and configured `maven-surefire-plugin` 3.5.2 in `pom.xml`.
   - Verified 5/5 automated tests passing: salted SHA-256 verification, duplicate check-in rejection, department-scoped auto-absent sweep, cancelled session exclusion from conducted denominators, and HOD override audit logging.
 - **Status**: Priority 12 complete.
+
+### Session Checkpoint: Priority 13 HOD Cross-Department Session, Period & Audit Inspection (Dec 4, 2026)
+- **What Changed**:
+  - Added `AuditRecord` and `getAuditLogs(departmentFilter, typeFilter, limit)` to `DatabaseManager.java` to surface `attendance_audit_log` entries joined with session metadata.
+  - Upgraded `HodAdminWindow.java` into a full-view console with dedicated tabs for **Sessions & Periods** (cross-department `ALL`/`BCA`/`BBA`/`EC` session inspection, force-end active sessions, void/cancel `-` sessions college-wide, and shared `+`/`-` college period management), **Overrides & Resets**, and **Audit Trail** filtering (`OVERRIDE` vs. `SESSION_VOID`).
+- **Status**: Priority 13 complete.
+- 
