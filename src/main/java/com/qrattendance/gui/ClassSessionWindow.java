@@ -4,6 +4,7 @@ import com.qrattendance.analytics.ClassAnalyticsAssistant;
 import com.qrattendance.db.DatabaseManager;
 import com.qrattendance.security.QRCodeGenerator;
 import com.qrattendance.server.WebServer;
+import com.qrattendance.util.AppConfig;
 import com.qrattendance.util.TeacherPreferenceCache;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -44,6 +45,9 @@ import java.util.Optional;
 
 public class ClassSessionWindow extends Application {
 
+    // Shared by all ClassSessionWindow instances so the JVM shutdown hook is only added once.
+    private static boolean shutdownHookRegistered = false;
+
     private final DatabaseManager.TeacherInfo authenticatedTeacher;
     private final String lockedDepartment;
     private Timeline qrTimeline;
@@ -65,6 +69,14 @@ public class ClassSessionWindow extends Application {
     @Override
     public void start(Stage primaryStage) {
         primaryStage.setTitle("QRAttendance — " + lockedDepartment + " Session Workspace");
+
+        // Register a JVM shutdown hook once so even abrupt window closes clean up the QR PNG
+        synchronized (ClassSessionWindow.class) {
+            if (!shutdownHookRegistered) {
+                Runtime.getRuntime().addShutdownHook(new Thread(AppConfig::cleanupTempQrFiles));
+                shutdownHookRegistered = true;
+            }
+        }
 
         DatabaseManager.initializeDatabase();
         WebServer.startServer();
@@ -470,7 +482,7 @@ public class ClassSessionWindow extends Application {
             Runnable generateAndDisplayQR = () -> {
                 String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
                 String payload = finalSubject + "_" + secretWord + "_" + stamp.replace(' ', '_').replace(':', '-');
-                String outputPath = "active_class_qr.png";
+                String outputPath = AppConfig.getQrTempFilePath().toString();
 
                 QRCodeGenerator.generateQRCode(payload, 300, 300, outputPath);
 
@@ -503,6 +515,7 @@ public class ClassSessionWindow extends Application {
             }
             WebServer.endSession();
             qrImageView.setImage(null);
+            AppConfig.cleanupTempQrFiles();
             endButton.setDisable(true);
             voidActiveBtn.setDisable(true);
 
@@ -531,6 +544,7 @@ public class ClassSessionWindow extends Application {
             }
             WebServer.endSession();
             qrImageView.setImage(null);
+            AppConfig.cleanupTempQrFiles();
             endButton.setDisable(true);
             voidActiveBtn.setDisable(true);
             activeSessionId = -1;
@@ -573,10 +587,11 @@ public class ClassSessionWindow extends Application {
         });
 
         copyUrlBtn.setOnAction(e -> {
+            String studentUrl = "http://localhost:" + AppConfig.getServerPort() + "/login";
             ClipboardContent content = new ClipboardContent();
-            content.putString("http://localhost:8080/login");
+            content.putString(studentUrl);
             Clipboard.getSystemClipboard().setContent(content);
-            statusLabel.setText("Copied http://localhost:8080/login");
+            statusLabel.setText("Copied " + studentUrl);
         });
 
         backHomeBtn.setOnAction(e -> {
@@ -622,6 +637,7 @@ public class ClassSessionWindow extends Application {
             qrTimeline.stop();
         }
         WebServer.stopServer();
+        AppConfig.cleanupTempQrFiles();
     }
 
     public static void main(String[] args) {

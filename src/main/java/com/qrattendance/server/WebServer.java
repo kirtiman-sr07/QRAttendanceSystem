@@ -2,6 +2,7 @@ package com.qrattendance.server;
 
 import com.qrattendance.db.DatabaseManager;
 import com.qrattendance.security.TokenValidator;
+import com.qrattendance.util.AppConfig;
 import io.javalin.Javalin;
 
 import java.sql.Connection;
@@ -44,7 +45,7 @@ public class WebServer {
             return;
         }
 
-        app = Javalin.create().start(8080);
+        app = Javalin.create().start(AppConfig.getServerPort());
 
         // 1. Student Login Page (GET /login)
         app.get("/login", ctx -> {
@@ -413,7 +414,7 @@ public class WebServer {
             ctx.html(responsePage);
         });
 
-        System.out.println("Embedded Javalin HTTP server started on port 8080.");
+        System.out.println("Embedded Javalin HTTP server started on port " + AppConfig.getServerPort() + ".");
     }
 
     private static class StudentStats {
@@ -601,5 +602,6 @@ public class WebServer {
             app = null;
             System.out.println("Embedded Javalin HTTP server stopped.");
         }
+        AppConfig.cleanupTempQrFiles();
     }
 }

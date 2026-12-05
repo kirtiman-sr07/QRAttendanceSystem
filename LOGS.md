@@ -429,4 +429,11 @@
   - Added `AuditRecord` and `getAuditLogs(departmentFilter, typeFilter, limit)` to `DatabaseManager.java` to surface `attendance_audit_log` entries joined with session metadata.
   - Upgraded `HodAdminWindow.java` into a full-view console with dedicated tabs for **Sessions & Periods** (cross-department `ALL`/`BCA`/`BBA`/`EC` session inspection, force-end active sessions, void/cancel `-` sessions college-wide, and shared `+`/`-` college period management), **Overrides & Resets**, and **Audit Trail** filtering (`OVERRIDE` vs. `SESSION_VOID`).
 - **Status**: Priority 13 complete.
-- 
+
+### Session Checkpoint: Priority 14 Production Hardening & Deployment Runbook (Dec 5, 2026)
+- **What Changed**:
+  - Added `AppConfig.java` (`com.qrattendance.util`) to externalize SQLite DB path/URL (`ATTENDANCE_DB_PATH` / `ATTENDANCE_DB_URL`), HTTP server port (`ATTENDANCE_SERVER_PORT`), and temporary QR image path (`ATTENDANCE_QR_FILE`).
+  - Wired `AppConfig` into `DatabaseManager.java`, `WebServer.java`, and `ClassSessionWindow.java`, adding automatic cleanup of temporary `active_class_qr.png` files on session end/void, app stop, and JVM shutdown.
+  - Updated `LifecycleAndAttendanceTest.java` with isolated section identifiers so `mvn clean test` passes reliably (5/5 tests) against persistent databases.
+  - Added `RUNBOOK.md` documenting environment overrides, `mvn clean test` verification, startup commands, and `cloudflared` Cloudflare Tunnel deployment.
+- **Status**: Priority 14 complete — Full Roadmap (Priorities 1–14) finished and verified.

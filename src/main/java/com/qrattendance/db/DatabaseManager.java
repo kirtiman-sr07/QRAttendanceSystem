@@ -1,5 +1,7 @@
 package com.qrattendance.db;
 
+import com.qrattendance.util.AppConfig;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -173,6 +175,101 @@ public class DatabaseManager {
                     department, classSection, attendedCount, loggedCount, startedAt
             );
         }
+    }
+
+    public static class AuditRecord {
+        public final int auditId;
+        public final int classId;
+        public final String department;
+        public final String classSection;
+        public final String subjectName;
+        public final String studentRollNo;
+        public final String oldStatus;
+        public final String newStatus;
+        public final String changedBy;
+        public final String reason;
+        public final String changedAt;
+
+        public AuditRecord(
+                int auditId,
+                int classId,
+                String department,
+                String classSection,
+                String subjectName,
+                String studentRollNo,
+                String oldStatus,
+                String newStatus,
+                String changedBy,
+                String reason,
+                String changedAt
+        ) {
+            this.auditId = auditId;
+            this.classId = classId;
+            this.department = department;
+            this.classSection = classSection;
+            this.subjectName = subjectName;
+            this.studentRollNo = studentRollNo;
+            this.oldStatus = oldStatus;
+            this.newStatus = newStatus;
+            this.changedBy = changedBy;
+            this.reason = reason;
+            this.changedAt = changedAt;
+        }
+    }
+
+    public static List<AuditRecord> getAuditLogs(String departmentFilter, String typeFilter, int limit) {
+        List<AuditRecord> list = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT a.audit_id, a.class_id, " +
+                        "COALESCE(c.department, 'BCA') AS dept, " +
+                        "COALESCE(c.class_section, 'BCA-2026-A') AS sec, " +
+                        "COALESCE(c.subject_name, 'CLASS') AS subj, " +
+                        "a.student_roll_no, a.old_status, a.new_status, a.changed_by, a.reason, a.changed_at " +
+                        "FROM attendance_audit_log a " +
+                        "LEFT JOIN classes c ON a.class_id = c.class_id " +
+                        "WHERE 1=1 "
+        );
+        List<String> params = new ArrayList<>();
+
+        if (departmentFilter != null && !departmentFilter.isBlank()
+                && !"ALL".equalsIgnoreCase(departmentFilter.trim())) {
+            sql.append("AND UPPER(TRIM(COALESCE(c.department, 'BCA'))) = ? ");
+            params.add(departmentFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        if ("SESSION_VOID".equalsIgnoreCase(typeFilter)) {
+            sql.append("AND UPPER(a.student_roll_no) = 'SESSION_VOID' ");
+        } else if ("OVERRIDE".equalsIgnoreCase(typeFilter)) {
+            sql.append("AND UPPER(a.student_roll_no) <> 'SESSION_VOID' ");
+        }
+
+        sql.append("ORDER BY a.audit_id DESC LIMIT ").append(Math.max(1, limit));
+
+        try (Connection conn = DriverManager.getConnection(dbUrl());
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setString(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(new AuditRecord(
+                            rs.getInt("audit_id"),
+                            rs.getInt("class_id"),
+                            rs.getString("dept"),
+                            rs.getString("sec"),
+                            rs.getString("subj"),
+                            rs.getString("student_roll_no"),
+                            rs.getString("old_status"),
+                            rs.getString("new_status"),
+                            rs.getString("changed_by"),
+                            rs.getString("reason"),
+                            formatDisplayTimestamp(rs.getString("changed_at"))
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to load audit logs: " + e.getMessage());
+        }
+        return list;
     }
 
     public static class PasswordResetRequest {

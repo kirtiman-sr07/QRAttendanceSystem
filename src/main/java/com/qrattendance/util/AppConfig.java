@@ -1,7 +1,12 @@
 package com.qrattendance.util;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * Externalized runtime configuration with environment variable and JVM system property overrides.
+ */
 public final class AppConfig {
 
     private AppConfig() {}
@@ -19,14 +24,6 @@ public final class AppConfig {
         return "jdbc:sqlite:attendance.db";
     }
 
-    public static Path getQrTempFilePath() {
-        String customQr = readEnvOrProp("ATTENDANCE_QR_FILE", "attendance.qr.file");
-        if (customQr != null && !customQr.isBlank()) {
-            return Path.of(customQr.trim());
-        }
-        return Path.of("active_class_qr.png");
-    }
-
     public static int getServerPort() {
         String raw = readEnvOrProp("ATTENDANCE_SERVER_PORT", "attendance.server.port");
         if (raw != null && !raw.isBlank()) {
@@ -38,6 +35,20 @@ public final class AppConfig {
             } catch (NumberFormatException ignored) {}
         }
         return 8080;
+    }
+
+    public static Path getQrTempFilePath() {
+        String customQr = readEnvOrProp("ATTENDANCE_QR_FILE", "attendance.qr.file");
+        if (customQr != null && !customQr.isBlank()) {
+            return Path.of(customQr.trim());
+        }
+        return Path.of("active_class_qr.png");
+    }
+
+    public static void cleanupTempQrFiles() {
+        try {
+            Files.deleteIfExists(getQrTempFilePath());
+        } catch (IOException ignored) {}
     }
 
     private static String readEnvOrProp(String envKey, String propKey) {

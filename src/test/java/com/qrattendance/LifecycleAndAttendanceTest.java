@@ -73,14 +73,19 @@ class LifecycleAndAttendanceTest {
 
     @Test
     void cancelledSessionIsExcludedFromConductedDenominator() {
-        String uniqueRoll = "TESTROLL901";
-        DatabaseManager.registerStudent(uniqueRoll, "Test Student", "test901@example.com", "BCA", "BCA-2026-A", "pass123");
+        long suffix = System.nanoTime();
+        String uniqueRoll = "TESTROLL" + suffix;
+        String uniqueSection = "BCA-TEST-" + suffix;
+
+        DatabaseManager.registerStudent(
+                uniqueRoll, "Test Student", "t" + suffix + "@example.com", "BCA", uniqueSection, "pass123"
+        );
 
         int validSession = DatabaseManager.createClassSession(
                 "TEST_VALID",
                 "Faculty Instructor",
                 "BCA",
-                "BCA-2026-A",
+                uniqueSection,
                 "Period 1",
                 50,
                 "2026-12-03 09:00:00"
@@ -89,7 +94,7 @@ class LifecycleAndAttendanceTest {
                 "TEST_VOID",
                 "Faculty Instructor",
                 "BCA",
-                "BCA-2026-A",
+                uniqueSection,
                 "Period 2",
                 50,
                 "2026-12-03 10:00:00"
@@ -101,7 +106,7 @@ class LifecycleAndAttendanceTest {
         assertTrue(DatabaseManager.cancelClassSession(voidedSession, "TCH001", "Class cancelled"));
 
         List<DatabaseManager.StudentDirectoryRow> rows =
-                DatabaseManager.getStudentDirectory("BCA", "BCA-2026-A", uniqueRoll);
+                DatabaseManager.getStudentDirectory("BCA", uniqueSection, uniqueRoll);
 
         assertEquals(1, rows.size());
         DatabaseManager.StudentDirectoryRow row = rows.get(0);
