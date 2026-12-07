@@ -437,3 +437,9 @@
   - Updated `LifecycleAndAttendanceTest.java` with isolated section identifiers so `mvn clean test` passes reliably (5/5 tests) against persistent databases.
   - Added `RUNBOOK.md` documenting environment overrides, `mvn clean test` verification, startup commands, and `cloudflared` Cloudflare Tunnel deployment.
 - **Status**: Priority 14 complete — Full Roadmap (Priorities 1–14) finished and verified.
+
+### Session Checkpoint: Full Test Run & Product UX Audit (Dec 7, 2026)
+- **What Changed**:
+  - Executed `mvn clean test` and manual UI walkthrough across login/portal flow, BCA faculty directory, period `+` / `-` selector, lecture duration options, secret code validation, and session launch.
+  - Documented UI/UX polish items for upcoming product refinement (app-style home/portal tiles after sign-in, removing printed server port text and extra header tags, clean end-based period removal and custom duration/optional subject support, clearer secret code validation and minimum length check, and human-readable session labels).
+- **Status**: Test run completed; UX audit logged for next product polish session.
