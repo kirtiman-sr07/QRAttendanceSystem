@@ -443,3 +443,8 @@
   - Executed `mvn clean test` and manual UI walkthrough across login/portal flow, BCA faculty directory, period `+` / `-` selector, lecture duration options, secret code validation, and session launch.
   - Documented UI/UX polish items for upcoming product refinement (app-style home/portal tiles after sign-in, removing printed server port text and extra header tags, clean end-based period removal and custom duration/optional subject support, clearer secret code validation and minimum length check, and human-readable session labels).
 - **Status**: Test run completed; UX audit logged for next product polish session.
+
+### Session Checkpoint: Light Check-In / Carry-Over (Dec 8, 2026)
+- **What Changed**:
+  - Carried forward the product UI polish items (app-style home/portal tiles after sign-in, header cleanup, period `+` / `-` and custom duration/subject handling, secret code validation, and session labels) and Python/Go assistant track for the next active session.
+- **Status**: Logged carry-over and committed.
