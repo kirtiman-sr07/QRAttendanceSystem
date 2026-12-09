@@ -448,3 +448,8 @@
 - **What Changed**:
   - Carried forward the product UI polish items (app-style home/portal tiles after sign-in, header cleanup, period `+` / `-` and custom duration/subject handling, secret code validation, and session labels) and Python/Go assistant track for the next active session.
 - **Status**: Logged carry-over and committed.
+
+### Session Checkpoint: POM Dependency Cleanup (Dec 9, 2026)
+- **What Changed**:
+  - Removed duplicate `com.google.zxing:core` and `com.google.zxing:javase` dependency declarations from `pom.xml` to eliminate Maven effective-model warnings.
+- **Status**: `pom.xml` cleaned and verified.
