@@ -2,6 +2,7 @@ package com.qrattendance.gui;
 
 import com.qrattendance.db.DatabaseManager;
 import com.qrattendance.server.WebServer;
+import com.qrattendance.util.AppConfig;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -49,7 +50,7 @@ public class RoleLauncherWindow extends Application {
         studentBtn.getStyleClass().add("btn-secondary");
         studentBtn.setMaxWidth(Double.MAX_VALUE);
 
-        Label infoLabel = new Label("Embedded server active on port 8080");
+        Label infoLabel = new Label();
         infoLabel.getStyleClass().add("muted-label");
 
         teacherBtn.setOnAction(e -> openTeacherLoginGate(primaryStage, infoLabel));
@@ -57,7 +58,7 @@ public class RoleLauncherWindow extends Application {
         hodBtn.setOnAction(e -> HodAdminWindow.openLoginWindow());
 
         studentBtn.setOnAction(e -> {
-            String url = "http://localhost:8080/login";
+            String url = "http://localhost:" + AppConfig.getServerPort() + "/login";
             ClipboardContent content = new ClipboardContent();
             content.putString(url);
             Clipboard.getSystemClipboard().setContent(content);

@@ -453,3 +453,9 @@
 - **What Changed**:
   - Removed duplicate `com.google.zxing:core` and `com.google.zxing:javase` dependency declarations from `pom.xml` to eliminate Maven effective-model warnings.
 - **Status**: `pom.xml` cleaned and verified.
+
+### Session Checkpoint: Step 1 UX Polish — App-Tile Launcher & Header Cleanup (Dec 10, 2026)
+- **What Changed**:
+  - Updated `RoleLauncherWindow.java` to remove the printed server port footer and pull the student portal port dynamically from `AppConfig`.
+  - Refactored `FacultyHomeWindow.java` so teachers land on a 4-tile Workspace Apps launcher first (Live QR Classroom, Student Attendance Overview, Student Web Portal, HOD / Admin Console) with a `← Apps` toggle and clean header subtitle.
+- **Status**: UX Polish Step 1 complete and verified.
