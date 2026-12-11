@@ -45,6 +45,9 @@ import java.util.Optional;
 
 public class ClassSessionWindow extends Application {
 
+    private static final String CUSTOM_DURATION_OPTION = "Custom";
+    private static final int MIN_SECRET_LENGTH = 4;
+
     // Shared by all ClassSessionWindow instances so the JVM shutdown hook is only added once.
     private static boolean shutdownHookRegistered = false;
 
@@ -90,7 +93,7 @@ public class ClassSessionWindow extends Application {
         Label brandTitle = new Label(lockedDepartment + " Live Classroom");
         brandTitle.getStyleClass().add("app-title");
 
-        Label brandSub = new Label(authenticatedTeacher.name + " (" + tid + ") • Dept: " + lockedDepartment);
+        Label brandSub = new Label(authenticatedTeacher.name + " (" + tid + ")");
         brandSub.getStyleClass().add("app-subtitle");
 
         VBox brandBox = new VBox(2, brandTitle, brandSub);
@@ -125,7 +128,7 @@ public class ClassSessionWindow extends Application {
         viewNavBar.setPadding(new Insets(12, 22, 0, 22));
         viewNavBar.setAlignment(Pos.CENTER_LEFT);
 
-        Label statusLabel = new Label("Select period, duration, section, and subject to start a session.");
+        Label statusLabel = new Label("Select period, duration, section, and secret code word to start a session.");
         statusLabel.getStyleClass().add("muted-label");
 
         // ============================================================
@@ -159,22 +162,32 @@ public class ClassSessionWindow extends Application {
         HBox periodRow = new HBox(8, new Label("Period:"), periodCombo, addPeriodBtn, removePeriodBtn);
         periodRow.setAlignment(Pos.CENTER_LEFT);
 
-        // Lecture Duration Selector (45m / 50m / 60m / Custom) - separate from live QR window
+        // Lecture Duration Selector (45 / 50 / 60 / Custom) - separate from live QR window
         int cachedDuration = TeacherPreferenceCache.getLastDurationMins(tid, 50);
-        ComboBox<Integer> durationCombo = new ComboBox<>(FXCollections.observableArrayList(45, 50, 60));
+        ComboBox<String> durationCombo = new ComboBox<>(
+                FXCollections.observableArrayList("45", "50", "60", CUSTOM_DURATION_OPTION)
+        );
         durationCombo.setEditable(true);
-        durationCombo.setValue(cachedDuration);
-        durationCombo.setPrefWidth(95);
+        durationCombo.setValue(String.valueOf(cachedDuration));
+        durationCombo.setPrefWidth(115);
+
+        durationCombo.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (CUSTOM_DURATION_OPTION.equalsIgnoreCase(newVal)) {
+                durationCombo.getEditor().clear();
+                durationCombo.getEditor().setPromptText("Mins");
+                durationCombo.getEditor().requestFocus();
+            }
+        });
 
         HBox durationRow = new HBox(8, new Label("Lecture Duration (mins):"), durationCombo);
         durationRow.setAlignment(Pos.CENTER_LEFT);
 
-        // Subject with local teacher cache suggestions (never caches secret code word)
+        // Subject with local teacher cache suggestions (optional; never caches secret code word)
         ComboBox<String> subjectCombo = new ComboBox<>(
                 FXCollections.observableArrayList(TeacherPreferenceCache.getSavedSubjects(tid))
         );
         subjectCombo.setEditable(true);
-        subjectCombo.setPromptText("Subject Code (e.g., JAVA_101)");
+        subjectCombo.setPromptText("Subject Code (optional, e.g., JAVA_101)");
         String cachedSubject = TeacherPreferenceCache.getLastSubject(tid, "");
         if (!cachedSubject.isBlank()) {
             subjectCombo.setValue(cachedSubject);
@@ -182,11 +195,11 @@ public class ClassSessionWindow extends Application {
         HBox.setHgrow(subjectCombo, Priority.ALWAYS);
 
         PasswordField secretPasswordField = new PasswordField();
-        secretPasswordField.setPromptText("Secret Code Word (not cached)");
+        secretPasswordField.setPromptText("Secret Code Word");
         secretPasswordField.getStyleClass().add("password-field");
 
         TextField secretPlainField = new TextField();
-        secretPlainField.setPromptText("Secret Code Word (not cached)");
+        secretPlainField.setPromptText("Secret Code Word");
         secretPlainField.getStyleClass().add("text-field");
         secretPlainField.setManaged(false);
         secretPlainField.setVisible(false);
@@ -376,51 +389,79 @@ public class ClassSessionWindow extends Application {
             activeViewContainer.getChildren().setAll(analyticsView);
         });
 
-        // --- Period + / - Handlers ---
+        // --- Period + / - Handlers (always appends at end; always removes from last period) ---
         addPeriodBtn.setOnAction(e -> {
-            TextInputDialog dialog = new TextInputDialog("Period 6");
+            List<String> currentPeriods = DatabaseManager.getCollegePeriods();
+            String suggestedNext = "Period " + (currentPeriods.size() + 1);
+            TextInputDialog dialog = new TextInputDialog(suggestedNext);
             dialog.setTitle("Add College Period");
-            dialog.setHeaderText("Add a shared period for all faculty (e.g., Period 6, Extra Lab)");
+            dialog.setHeaderText("Add a shared period at the end of the schedule (e.g., " + suggestedNext + ")");
             dialog.setContentText("Period label:");
             Optional<String> res = dialog.showAndWait();
-            if (res.isPresent() && DatabaseManager.addCollegePeriod(res.get())) {
-                List<String> updated = DatabaseManager.getCollegePeriods();
-                periodCombo.setItems(FXCollections.observableArrayList(updated));
-                periodCombo.setValue(res.get().trim());
-                statusLabel.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
-                statusLabel.setText("Added shared period: " + res.get().trim());
+            if (res.isPresent() && !res.get().trim().isEmpty()) {
+                String addedLabel = res.get().trim();
+                if (DatabaseManager.addCollegePeriod(addedLabel)) {
+                    String previousSelection = periodCombo.getValue();
+                    List<String> updated = DatabaseManager.getCollegePeriods();
+                    periodCombo.setItems(FXCollections.observableArrayList(updated));
+                    if (previousSelection != null && updated.contains(previousSelection)) {
+                        periodCombo.setValue(previousSelection);
+                    } else if (!updated.isEmpty()) {
+                        periodCombo.setValue(updated.get(updated.size() - 1));
+                    }
+                    statusLabel.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                    statusLabel.setText("Added period: " + addedLabel);
+                }
             }
         });
 
         removePeriodBtn.setOnAction(e -> {
-            String selectedPeriod = periodCombo.getValue();
-            if (selectedPeriod != null && DatabaseManager.removeCollegePeriod(selectedPeriod)) {
-                List<String> updated = DatabaseManager.getCollegePeriods();
-                periodCombo.setItems(FXCollections.observableArrayList(updated));
-                periodCombo.setValue(updated.get(0));
-                statusLabel.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: bold;");
-                statusLabel.setText("Removed period: " + selectedPeriod);
-            } else {
+            List<String> currentPeriods = DatabaseManager.getCollegePeriods();
+            if (currentPeriods.size() <= 1) {
                 statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
                 statusLabel.setText("Cannot remove period (at least one period must remain).");
+                return;
+            }
+            String lastPeriod = currentPeriods.get(currentPeriods.size() - 1);
+            if (DatabaseManager.removeCollegePeriod(lastPeriod)) {
+                List<String> updated = DatabaseManager.getCollegePeriods();
+                String currentSelected = periodCombo.getValue();
+                periodCombo.setItems(FXCollections.observableArrayList(updated));
+                if (currentSelected != null && updated.contains(currentSelected)) {
+                    periodCombo.setValue(currentSelected);
+                } else {
+                    periodCombo.setValue(updated.get(updated.size() - 1));
+                }
+                statusLabel.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: bold;");
+                statusLabel.setText("Removed last period: " + lastPeriod);
+            } else {
+                statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                statusLabel.setText("Could not remove period: " + lastPeriod);
             }
         });
 
         // --- Start Live Session & 15s QR Rotation ---
         startButton.setOnAction(e -> {
-            String subject = subjectCombo.getEditor().getText() != null
+            String rawSubject = subjectCombo.getEditor().getText() != null
                     ? subjectCombo.getEditor().getText().trim()
                     : "";
-            if (subject.isEmpty() && subjectCombo.getValue() != null) {
-                subject = subjectCombo.getValue().trim();
+            if (rawSubject.isEmpty() && subjectCombo.getValue() != null) {
+                rawSubject = subjectCombo.getValue().trim();
             }
             String secretWord = secretPasswordField.getText().trim();
 
-            if (subject.isEmpty() || secretWord.isEmpty()) {
+            if (secretWord.isEmpty()) {
                 statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
-                statusLabel.setText("Please enter both a Subject Code and a Secret Code Word.");
+                statusLabel.setText("Please enter a Secret Code Word to start the session.");
                 return;
             }
+            if (secretWord.length() < MIN_SECRET_LENGTH) {
+                statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                statusLabel.setText("Secret Code Word must be at least " + MIN_SECRET_LENGTH + " characters.");
+                return;
+            }
+
+            final String finalSubject = rawSubject.isEmpty() ? "GENERAL" : rawSubject.toUpperCase(Locale.ROOT);
 
             String rawSec = sectionCombo.getEditor().getText() != null
                     ? sectionCombo.getEditor().getText().trim()
@@ -435,21 +476,24 @@ public class ClassSessionWindow extends Application {
             final String chosenPeriod = periodCombo.getValue() != null ? periodCombo.getValue() : "Period 1";
 
             int parsedDuration = 50;
-            Object durVal = durationCombo.getValue();
             String durText = durationCombo.getEditor() != null && !durationCombo.getEditor().getText().isBlank()
                     ? durationCombo.getEditor().getText().trim()
-                    : (durVal != null ? durVal.toString().trim() : "50");
-            try {
-                int v = Integer.parseInt(durText);
-                if (v > 0 && v <= 240) {
-                    parsedDuration = v;
-                }
-            } catch (NumberFormatException ignored) {}
+                    : (durationCombo.getValue() != null ? durationCombo.getValue().toString().trim() : "50");
+            if (!CUSTOM_DURATION_OPTION.equalsIgnoreCase(durText)) {
+                try {
+                    int v = Integer.parseInt(durText);
+                    if (v > 0 && v <= 240) {
+                        parsedDuration = v;
+                    }
+                } catch (NumberFormatException ignored) {}
+            }
             final int chosenDuration = parsedDuration;
 
             // Save non-sensitive preferences locally per teacher (never secret word/password)
             TeacherPreferenceCache.setLastSection(tid, chosenSection);
-            TeacherPreferenceCache.setLastSubject(tid, subject);
+            if (!rawSubject.isEmpty()) {
+                TeacherPreferenceCache.setLastSubject(tid, finalSubject);
+            }
             TeacherPreferenceCache.setLastPeriod(tid, chosenPeriod);
             TeacherPreferenceCache.setLastDurationMins(tid, chosenDuration);
             subjectCombo.setItems(FXCollections.observableArrayList(TeacherPreferenceCache.getSavedSubjects(tid)));
@@ -459,7 +503,7 @@ public class ClassSessionWindow extends Application {
             }
 
             final int sessionId = DatabaseManager.createClassSession(
-                    subject,
+                    finalSubject,
                     authenticatedTeacher.name,
                     lockedDepartment,
                     chosenSection,
@@ -468,7 +512,7 @@ public class ClassSessionWindow extends Application {
                     DatabaseManager.nowTimestamp()
             );
             activeSessionId = sessionId;
-            WebServer.setSessionCredentials(sessionId, subject, secretWord);
+            WebServer.setSessionCredentials(sessionId, finalSubject, secretWord);
 
             endButton.setDisable(false);
             voidActiveBtn.setDisable(false);
@@ -478,9 +522,17 @@ public class ClassSessionWindow extends Application {
                 qrTimeline.stop();
             }
 
-            final String finalSubject = subject;
+            DateTimeFormatter labelFmt = DateTimeFormatter.ofPattern("MMM dd • EEE", Locale.ENGLISH);
+            DateTimeFormatter stampFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
             Runnable generateAndDisplayQR = () -> {
-                String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+                LocalDateTime now = LocalDateTime.now();
+                String stamp = now.format(stampFmt);
+                String humanSessionTag = now.format(labelFmt)
+                        + " • " + chosenPeriod + " (" + chosenDuration + "m)"
+                        + " • " + lockedDepartment + "/" + chosenSection
+                        + " • " + finalSubject;
+
                 String payload = finalSubject + "_" + secretWord + "_" + stamp.replace(' ', '_').replace(':', '-');
                 String outputPath = AppConfig.getQrTempFilePath().toString();
 
@@ -489,8 +541,7 @@ public class ClassSessionWindow extends Application {
                 try (FileInputStream fis = new FileInputStream(outputPath)) {
                     qrImageView.setImage(new Image(fis));
                     statusLabel.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
-                    statusLabel.setText("Session #" + sessionId + " • " + lockedDepartment + "/" + chosenSection
-                            + " • " + chosenPeriod + " (" + chosenDuration + "m) • " + finalSubject + " • Updated " + stamp);
+                    statusLabel.setText(humanSessionTag + " • Updated " + stamp);
                 } catch (IOException ex) {
                     statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
                     statusLabel.setText("Error loading QR image: " + ex.getMessage());
@@ -527,7 +578,7 @@ public class ClassSessionWindow extends Application {
             reloadSessionHistory.run();
 
             statusLabel.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: bold;");
-            statusLabel.setText("Session #" + closingId + " ended • Marked " + report.newlyMarkedAbsent + " absent.");
+            statusLabel.setText("Class ended • Marked " + report.newlyMarkedAbsent + " absent.");
 
             tabReportHistory.setSelected(true);
             activeViewContainer.getChildren().setAll(reportHistoryView);
@@ -552,7 +603,7 @@ public class ClassSessionWindow extends Application {
             DatabaseManager.cancelClassSession(voidId, tid, "Cancelled from active session screen");
             reloadSessionHistory.run();
             statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
-            statusLabel.setText("Session #" + voidId + " cancelled/voided (excluded from attendance totals).");
+            statusLabel.setText("Class cancelled/voided (excluded from attendance totals).");
         });
 
         // --- Void / Cancel (-) Selected Session from History ---
@@ -562,7 +613,7 @@ public class ClassSessionWindow extends Application {
                 return;
             }
             if ("CANCELLED".equalsIgnoreCase(sel.status)) {
-                statusLabel.setText("Session #" + sel.classId + " is already CANCELLED.");
+                statusLabel.setText("Selected session is already CANCELLED.");
                 return;
             }
             if (sel.classId == activeSessionId) {
@@ -572,7 +623,7 @@ public class ClassSessionWindow extends Application {
             if (DatabaseManager.cancelClassSession(sel.classId, tid, "Voided from session history")) {
                 reloadSessionHistory.run();
                 statusLabel.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
-                statusLabel.setText("Voided Session #" + sel.classId + " — excluded from attendance calculations.");
+                statusLabel.setText("Voided selected session — excluded from attendance calculations.");
             }
         });
 

@@ -459,3 +459,10 @@
   - Updated `RoleLauncherWindow.java` to remove the printed server port footer and pull the student portal port dynamically from `AppConfig`.
   - Refactored `FacultyHomeWindow.java` so teachers land on a 4-tile Workspace Apps launcher first (Live QR Classroom, Student Attendance Overview, Student Web Portal, HOD / Admin Console) with a `← Apps` toggle and clean header subtitle.
 - **Status**: UX Polish Step 1 complete and verified.
+
+### Session Checkpoint: Step 2 UX Polish — Period Order, Custom Duration & Session Labels (Dec 11, 2026)
+- **What Changed**:
+  - Updated `ClassSessionWindow.java` so `- Period` removes from the last/highest period rather than jumping from earlier periods, and `+ Period` suggests the next trailing period.
+  - Added a `Custom` option to `Lecture Duration (mins)` and made `Subject Code` optional (defaulting to `GENERAL` when blank).
+  - Cleaned up the Secret Code Word prompt, added a 4-character minimum validation check with targeted error messages, and replaced `Session #<id>` status text with a human-readable date/day/period/section/subject label.
+- **Status**: UX Polish Step 2 complete.
