@@ -16,8 +16,8 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -140,13 +140,18 @@ public class HodAdminWindow {
         DatabaseManager.initializeDatabase();
 
         Stage stage = new Stage();
-        stage.setTitle("QRAttendance — HOD Cross-Department Console (" + hodActor + ")");
+        stage.setTitle("QRAttendance — HOD Console (" + hodActor + ")");
 
         // --- Top App Bar ---
+        Button backToAppsBtn = new Button("← Apps");
+        backToAppsBtn.getStyleClass().add("btn-secondary");
+        backToAppsBtn.setVisible(false);
+        backToAppsBtn.setManaged(false);
+
         Label title = new Label("HOD College-Wide Console");
         title.getStyleClass().add("app-title");
 
-        Label subtitle = new Label("Signed in as: " + hodActor + " • Full Cross-Department Access");
+        Label subtitle = new Label(hodActor);
         subtitle.getStyleClass().add("app-subtitle");
 
         VBox titleBox = new VBox(2, title, subtitle);
@@ -158,25 +163,9 @@ public class HodAdminWindow {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox topBar = new HBox(10, titleBox, spacer, closeBtn);
+        HBox topBar = new HBox(10, backToAppsBtn, titleBox, spacer, closeBtn);
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.getStyleClass().add("topbar");
-
-        // --- Full-View Navigation Tabs ---
-        ToggleGroup navGroup = new ToggleGroup();
-        ToggleButton tabSessions = new ToggleButton("Sessions & Periods");
-        ToggleButton tabOverrides = new ToggleButton("Overrides & Resets");
-        ToggleButton tabAudit = new ToggleButton("Audit Trail");
-
-        for (ToggleButton tb : List.of(tabSessions, tabOverrides, tabAudit)) {
-            tb.setToggleGroup(navGroup);
-            tb.getStyleClass().add("btn-chip");
-        }
-        tabSessions.setSelected(true);
-
-        HBox navBar = new HBox(8, tabSessions, tabOverrides, tabAudit);
-        navBar.setPadding(new Insets(12, 22, 0, 22));
-        navBar.setAlignment(Pos.CENTER_LEFT);
 
         Label globalStatus = new Label("Ready.");
         globalStatus.getStyleClass().add("muted-label");
@@ -241,7 +230,6 @@ public class HodAdminWindow {
 
         sessionTable.getColumns().addAll(colId, colSt, colScope, colSubj, colPer, colFac, colAtt, colStart);
 
-        // Shared College Period Management (+ / -)
         Label periodMgmtTitle = new Label("College-Wide Shared Periods (+ / -)");
         periodMgmtTitle.getStyleClass().add("section-title");
 
@@ -538,28 +526,104 @@ public class HodAdminWindow {
         auditView.getStyleClass().add("card");
         VBox.setVgrow(auditView, Priority.ALWAYS);
 
-        // --- View Switcher ---
-        StackPane viewContainer = new StackPane(sessionsView);
+        // ============================================================
+        // VIEW 0: HOD / ADMIN APP LAUNCHER GRID (Default Entry Screen)
+        // ============================================================
+        Label launcherHeading = new Label("HOD & Admin Apps");
+        launcherHeading.getStyleClass().add("section-title");
+
+        Label launcherSub = new Label("Choose a management module to inspect sessions, apply overrides, or review audit logs.");
+        launcherSub.getStyleClass().add("muted-label");
+
+        GridPane appGrid = new GridPane();
+        appGrid.setHgap(16);
+        appGrid.setVgap(16);
+
+        ColumnConstraints col1 = new ColumnConstraints();
+        col1.setPercentWidth(50);
+        ColumnConstraints col2 = new ColumnConstraints();
+        col2.setPercentWidth(50);
+        appGrid.getColumnConstraints().addAll(col1, col2);
+
+        StackPane viewContainer = new StackPane();
         VBox.setVgrow(viewContainer, Priority.ALWAYS);
 
-        tabSessions.setOnAction(e -> {
-            tabSessions.setSelected(true);
-            reloadSessions.run();
-            viewContainer.getChildren().setAll(sessionsView);
-        });
-        tabOverrides.setOnAction(e -> {
-            tabOverrides.setSelected(true);
-            reloadResets.run();
-            viewContainer.getChildren().setAll(overridesView);
-        });
-        tabAudit.setOnAction(e -> {
-            tabAudit.setSelected(true);
-            reloadAudit.run();
-            viewContainer.getChildren().setAll(auditView);
-        });
+        VBox launcherView = new VBox(16, launcherHeading, launcherSub, appGrid);
+        launcherView.setPadding(new Insets(8, 0, 0, 0));
 
-        VBox body = new VBox(10, navBar, viewContainer, globalStatus);
-        body.setPadding(new Insets(0, 22, 18, 22));
+        Runnable showLauncher = () -> {
+            backToAppsBtn.setVisible(false);
+            backToAppsBtn.setManaged(false);
+            viewContainer.getChildren().setAll(launcherView);
+        };
+
+        java.util.function.Consumer<VBox> openModule = targetView -> {
+            backToAppsBtn.setVisible(true);
+            backToAppsBtn.setManaged(true);
+            viewContainer.getChildren().setAll(targetView);
+        };
+
+        VBox tileSessions = buildAppTile(
+                "Sessions & Periods",
+                "Monitor cross-department sessions, force-end or void classes, and manage shared periods.",
+                "Open Sessions",
+                true,
+                () -> {
+                    reloadSessions.run();
+                    openModule.accept(sessionsView);
+                }
+        );
+
+        VBox tileOverrides = buildAppTile(
+                "Overrides & Resets",
+                "Apply manual attendance status overrides with audit reasons and approve reset requests.",
+                "Open Overrides",
+                false,
+                () -> {
+                    reloadResets.run();
+                    openModule.accept(overridesView);
+                }
+        );
+
+        VBox tileAudit = buildAppTile(
+                "Audit Trail",
+                "Inspect immutable records of attendance overrides and voided class sessions.",
+                "View Audit Log",
+                false,
+                () -> {
+                    reloadAudit.run();
+                    openModule.accept(auditView);
+                }
+        );
+
+        VBox tileFacultyHome = buildAppTile(
+                "BCA Faculty Workspace",
+                "Open the BCA faculty portal to launch live QR sessions or inspect student standings.",
+                "Open Faculty Portal",
+                false,
+                () -> {
+                    try {
+                        Stage fStage = new Stage();
+                        FacultyHomeWindow.openForTeacher(
+                                fStage,
+                                new DatabaseManager.TeacherInfo("TCH001", "Faculty Instructor", "BCA")
+                        );
+                    } catch (Exception ex) {
+                        globalStatus.setText("Could not open faculty workspace: " + ex.getMessage());
+                    }
+                }
+        );
+
+        appGrid.add(tileSessions, 0, 0);
+        appGrid.add(tileOverrides, 1, 0);
+        appGrid.add(tileAudit, 0, 1);
+        appGrid.add(tileFacultyHome, 1, 1);
+
+        backToAppsBtn.setOnAction(e -> showLauncher.run());
+        showLauncher.run();
+
+        VBox body = new VBox(10, viewContainer, globalStatus);
+        body.setPadding(new Insets(14, 22, 18, 22));
         VBox.setVgrow(body, Priority.ALWAYS);
 
         VBox shell = new VBox(topBar, body);
@@ -576,5 +640,31 @@ public class HodAdminWindow {
         stage.setMinHeight(560);
         stage.centerOnScreen();
         stage.show();
+    }
+
+    private static VBox buildAppTile(String heading, String description, String actionText, boolean primary, Runnable onClick) {
+        Label titleLbl = new Label(heading);
+        titleLbl.getStyleClass().add("section-title");
+
+        Label descLbl = new Label(description);
+        descLbl.getStyleClass().add("muted-label");
+        descLbl.setWrapText(true);
+        descLbl.setMinHeight(42);
+
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        Button actionBtn = new Button(actionText);
+        actionBtn.getStyleClass().add(primary ? "btn-primary" : "btn-secondary");
+        actionBtn.setMaxWidth(Double.MAX_VALUE);
+        actionBtn.setOnAction(e -> onClick.run());
+
+        VBox tile = new VBox(10, titleLbl, descLbl, spacer, actionBtn);
+        tile.getStyleClass().add("card");
+        tile.setPadding(new Insets(18));
+        tile.setPrefHeight(165);
+        tile.setMaxWidth(Double.MAX_VALUE);
+        tile.setOnMouseClicked(e -> onClick.run());
+        return tile;
     }
 }

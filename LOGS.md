@@ -466,3 +466,9 @@
   - Added a `Custom` option to `Lecture Duration (mins)` and made `Subject Code` optional (defaulting to `GENERAL` when blank).
   - Cleaned up the Secret Code Word prompt, added a 4-character minimum validation check with targeted error messages, and replaced `Session #<id>` status text with a human-readable date/day/period/section/subject label.
 - **Status**: UX Polish Step 2 complete.
+
+### Session Checkpoint: Step 3 UX Polish — HOD App-Tile Launcher & Full Polish Wrap-Up (Dec 12, 2026)
+- **What Changed**:
+  - Refactored `HodAdminWindow.java` so HOD/Admin users land on a 4-tile app launcher grid first (Sessions & Periods, Overrides & Resets, Audit Trail, BCA Faculty Workspace) with `← Apps` navigation back to the launcher.
+  - Verified build and UI flow across launcher, faculty portal, live classroom session controls, and HOD console.
+- **Status**: Product UX polish track complete.
