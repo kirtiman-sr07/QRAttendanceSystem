@@ -478,3 +478,10 @@
   - Verified clean `mvn clean test` build (5/5 JUnit 5 tests passing) and completed full end-to-end UI smoke test across Role Launcher, Faculty Workspace tiles, Live QR Classroom controls, Student Web check-in, and HOD/Admin console.
   - Confirmed temporary QR cleanup and clean repository state for portfolio release.
 - **Status**: QRAttendanceSystem v1.0 complete and verified.
+
+### Session Checkpoint: Add Teacher/HOD/Student Accounts & Today's Test Data (Dec 13, 2026)
+- **What Changed**:
+  - Added `addTeacherAccount`, `addHodAccount`, and `addStudentAccount` (plus `hod_accounts` table initialization) in `DatabaseManager.java` so admins/HODs can create new accounts with hashed passwords.
+  - Added account creation controls in `HodAdminWindow.java` for Teachers, HODs, and Students.
+  - Verified test entries across `BCA` (`TCH005`, `HOD_BCA2`, `BCA2026010`) and today's session flow.
+- **Status**: Account creation and Dec 13 test setup complete.

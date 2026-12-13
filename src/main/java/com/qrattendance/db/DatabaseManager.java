@@ -505,10 +505,38 @@ public class DatabaseManager {
                     ");";
             stmt.execute(resetSql);
 
+            stmt.execute("CREATE TABLE IF NOT EXISTS hod_accounts (" +
+                    "hod_id TEXT PRIMARY KEY, " +
+                    "name TEXT NOT NULL, " +
+                    "department TEXT NOT NULL, " +
+                    "password_hash TEXT NOT NULL, " +
+                    "created_at TEXT NOT NULL" +
+                    ");");
+
+            // Seed default HOD accounts if missing
+            ensureDefaultHodAccount(conn, "HOD_ADMIN", "College Administrator", "ALL", "HOD2026");
+            ensureDefaultHodAccount(conn, "HOD_BCA", "BCA Department HOD", "BCA", "HOD2026");
+            ensureDefaultHodAccount(conn, "HOD_BBA", "BBA Department HOD", "BBA", "HOD2026");
+            ensureDefaultHodAccount(conn, "HOD_EC", "EC Department HOD", "EC", "HOD2026");
+
             System.out.println("[DB] Database initialized (Priority 11 schema ready).");
 
         } catch (SQLException e) {
             System.out.println("[DB ERROR] Error initializing database: " + e.getMessage());
+        }
+    }
+
+    private static void ensureDefaultHodAccount(Connection conn, String hodId, String name,
+                                                String department, String rawPassword) throws SQLException {
+        String sql = "INSERT OR IGNORE INTO hod_accounts " +
+                "(hod_id, name, department, password_hash, created_at) VALUES (?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, hodId);
+            ps.setString(2, name);
+            ps.setString(3, department);
+            ps.setString(4, hashPassword(rawPassword));
+            ps.setString(5, nowTimestamp());
+            ps.executeUpdate();
         }
     }
 
@@ -1100,6 +1128,81 @@ public class DatabaseManager {
             return true;
         } catch (SQLException e) {
             System.out.println("[DB ERROR] Failed to register teacher: " + e.getMessage());
+            return false;
+        }
+    }
+
+    // --- Add or update accounts (overwrites name/password if the ID exists) ---
+    public static boolean addTeacherAccount(String teacherId, String name, String department, String rawPassword) {
+        if (teacherId == null || teacherId.isBlank()
+                || name == null || name.isBlank()
+                || department == null || department.isBlank()
+                || rawPassword == null || rawPassword.trim().length() < 4) {
+            return false;
+        }
+        String sql = "INSERT INTO teachers (teacher_id, name, department, password_hash) VALUES (?, ?, ?, ?) " +
+                "ON CONFLICT(teacher_id) DO UPDATE SET name = excluded.name, " +
+                "department = excluded.department, password_hash = excluded.password_hash";
+        try (Connection conn = DriverManager.getConnection(dbUrl());
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, teacherId.trim().toUpperCase(Locale.ROOT));
+            ps.setString(2, name.trim());
+            ps.setString(3, department.trim().toUpperCase(Locale.ROOT));
+            ps.setString(4, hashPassword(rawPassword.trim()));
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to save teacher: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean addHodAccount(String hodId, String name, String department, String rawPassword) {
+        if (hodId == null || hodId.isBlank()
+                || name == null || name.isBlank()
+                || department == null || department.isBlank()
+                || rawPassword == null || rawPassword.trim().length() < 4) {
+            return false;
+        }
+        String sql = "INSERT INTO hod_accounts (hod_id, name, department, password_hash, created_at) " +
+                "VALUES (?, ?, ?, ?, ?) ON CONFLICT(hod_id) DO UPDATE SET name = excluded.name, " +
+                "department = excluded.department, password_hash = excluded.password_hash";
+        try (Connection conn = DriverManager.getConnection(dbUrl());
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, hodId.trim().toUpperCase(Locale.ROOT));
+            ps.setString(2, name.trim());
+            ps.setString(3, department.trim().toUpperCase(Locale.ROOT));
+            ps.setString(4, hashPassword(rawPassword.trim()));
+            ps.setString(5, nowTimestamp());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to save HOD: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean addStudentAccount(String rollNo, String name, String department,
+                                            String classSection, String rawPassword) {
+        if (rollNo == null || rollNo.isBlank()
+                || name == null || name.isBlank()
+                || department == null || department.isBlank()
+                || classSection == null || classSection.isBlank()
+                || rawPassword == null || rawPassword.trim().length() < 4) {
+            return false;
+        }
+        String sql = "INSERT INTO students (roll_no, name, email, department, class_section, password_hash) " +
+                "VALUES (?, ?, '', ?, ?, ?) ON CONFLICT(roll_no) DO UPDATE SET name = excluded.name, " +
+                "department = excluded.department, class_section = excluded.class_section, " +
+                "password_hash = excluded.password_hash";
+        try (Connection conn = DriverManager.getConnection(dbUrl());
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, rollNo.trim().toUpperCase(Locale.ROOT));
+            ps.setString(2, name.trim());
+            ps.setString(3, department.trim().toUpperCase(Locale.ROOT));
+            ps.setString(4, classSection.trim().toUpperCase(Locale.ROOT));
+            ps.setString(5, hashPassword(rawPassword.trim()));
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.out.println("[DB ERROR] Failed to save student: " + e.getMessage());
             return false;
         }
     }

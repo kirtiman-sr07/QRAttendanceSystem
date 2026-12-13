@@ -527,6 +527,90 @@ public class HodAdminWindow {
         VBox.setVgrow(auditView, Priority.ALWAYS);
 
         // ============================================================
+        // VIEW 4: ADD TEACHER / HOD / STUDENT ACCOUNTS
+        // ============================================================
+        Label addUserTitle = new Label("Add Teacher, HOD, or Student");
+        addUserTitle.getStyleClass().add("section-title");
+
+        ComboBox<String> roleTypeCombo = new ComboBox<>(
+                FXCollections.observableArrayList("TEACHER", "HOD", "STUDENT")
+        );
+        roleTypeCombo.setValue("TEACHER");
+
+        TextField userIdField = new TextField();
+        userIdField.setPromptText("ID / Roll No (e.g., TCH005, HOD_CS, BCA2026010)");
+        userIdField.getStyleClass().add("text-field");
+
+        TextField fullNameField = new TextField();
+        fullNameField.setPromptText("Full Name");
+        fullNameField.getStyleClass().add("text-field");
+
+        ComboBox<String> userDeptCombo = new ComboBox<>(
+                FXCollections.observableArrayList("BCA", "BBA", "EC", "ALL")
+        );
+        userDeptCombo.setValue("BCA");
+
+        TextField sectionField = new TextField();
+        sectionField.setPromptText("Section (for Student, e.g., BCA-2026-A)");
+        sectionField.getStyleClass().add("text-field");
+        sectionField.setDisable(true);
+
+        PasswordField initPassField = new PasswordField();
+        initPassField.setPromptText("Initial Password (min 4 chars)");
+        initPassField.getStyleClass().add("password-field");
+
+        roleTypeCombo.setOnAction(ev -> {
+            boolean isStudent = "STUDENT".equals(roleTypeCombo.getValue());
+            sectionField.setDisable(!isStudent);
+            if (!isStudent) {
+                sectionField.clear();
+            }
+        });
+
+        Button createUserBtn = new Button("Create Account");
+        createUserBtn.getStyleClass().add("btn-primary");
+
+        createUserBtn.setOnAction(ev -> {
+            String role = roleTypeCombo.getValue();
+            String id = userIdField.getText().trim();
+            String name = fullNameField.getText().trim();
+            String dept = userDeptCombo.getValue();
+            String sec = sectionField.getText().trim();
+            String pass = initPassField.getText();
+
+            boolean ok = switch (role) {
+                case "TEACHER" -> DatabaseManager.addTeacherAccount(id, name, dept, pass);
+                case "HOD" -> DatabaseManager.addHodAccount(id, name, dept, pass);
+                case "STUDENT" -> DatabaseManager.addStudentAccount(id, name, dept, sec, pass);
+                default -> false;
+            };
+
+            if (ok) {
+                userIdField.clear();
+                fullNameField.clear();
+                sectionField.clear();
+                initPassField.clear();
+                globalStatus.setStyle("-fx-text-fill: #059669; -fx-font-weight: bold;");
+                globalStatus.setText("Saved " + role + " account (" + id.toUpperCase(Locale.ROOT) + ").");
+            } else {
+                globalStatus.setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                globalStatus.setText("Check all required fields (password must be at least 4 characters).");
+            }
+        });
+
+        VBox addUserCard = new VBox(
+                10,
+                addUserTitle,
+                new HBox(8, new Label("Role:"), roleTypeCombo, new Label("Dept:"), userDeptCombo),
+                userIdField,
+                fullNameField,
+                sectionField,
+                initPassField,
+                createUserBtn
+        );
+        addUserCard.getStyleClass().add("card");
+
+        // ============================================================
         // VIEW 0: HOD / ADMIN APP LAUNCHER GRID (Default Entry Screen)
         // ============================================================
         Label launcherHeading = new Label("HOD & Admin Apps");
@@ -614,10 +698,19 @@ public class HodAdminWindow {
                 }
         );
 
+        VBox tileAccounts = buildAppTile(
+                "Add Accounts",
+                "Create or update teacher, HOD, and student accounts.",
+                "Open Accounts",
+                false,
+                () -> openModule.accept(addUserCard)
+        );
+
         appGrid.add(tileSessions, 0, 0);
         appGrid.add(tileOverrides, 1, 0);
         appGrid.add(tileAudit, 0, 1);
         appGrid.add(tileFacultyHome, 1, 1);
+        appGrid.add(tileAccounts, 0, 2);
 
         backToAppsBtn.setOnAction(e -> showLauncher.run());
         showLauncher.run();

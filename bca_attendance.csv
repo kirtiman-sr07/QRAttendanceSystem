@@ -1,0 +1,4 @@
+Roll No,Student Name,Email,Department,Class Section,Attended Periods,Conducted Periods,Period %,Attended Days,Working Days,Day %,Standing
+"BCA2026001","Kirtiman Student","kirtiman@student.com","BCA","BCA-2026-A",16,25,64.0%,2,4,50.0%,"BELOW 75%"
+"MXAYBCA001","Kirtiman Sngh R","kirtimansingh678@gmail.com","BCA","BCA-2026-A",0,8,0.0%,0,3,0.0%,"BELOW 75%"
+"TESTROLL901","Test Student","test901@example.com","BCA","BCA-2026-A",3,10,30.0%,1,2,50.0%,"BELOW 75%"
