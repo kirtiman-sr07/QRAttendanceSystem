@@ -472,3 +472,9 @@
   - Refactored `HodAdminWindow.java` so HOD/Admin users land on a 4-tile app launcher grid first (Sessions & Periods, Overrides & Resets, Audit Trail, BCA Faculty Workspace) with `← Apps` navigation back to the launcher.
   - Verified build and UI flow across launcher, faculty portal, live classroom session controls, and HOD console.
 - **Status**: Product UX polish track complete.
+
+### Session Checkpoint: End-to-End Verification & Product Release Freeze (Dec 13, 2026)
+- **What Changed**:
+  - Verified clean `mvn clean test` build (5/5 JUnit 5 tests passing) and completed full end-to-end UI smoke test across Role Launcher, Faculty Workspace tiles, Live QR Classroom controls, Student Web check-in, and HOD/Admin console.
+  - Confirmed temporary QR cleanup and clean repository state for portfolio release.
+- **Status**: QRAttendanceSystem v1.0 complete and verified.
