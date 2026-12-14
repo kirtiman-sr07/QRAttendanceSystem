@@ -485,3 +485,8 @@
   - Added account creation controls in `HodAdminWindow.java` for Teachers, HODs, and Students.
   - Verified test entries across `BCA` (`TCH005`, `HOD_BCA2`, `BCA2026010`) and today's session flow.
 - **Status**: Account creation and Dec 13 test setup complete.
+
+### Session Checkpoint: Light Check-In / Carry-Over (Dec 14, 2026)
+- **What Changed**:
+  - Light check-in day; carried forward the next UI & structural cleanup items (strict role separation removing HOD/Admin controls from the Teacher portal, adding the desktop Student Portal & full student profile view, structured department/class/student drill-down views, and modularizing oversized files).
+- **Status**: Logged carry-over and committed.
