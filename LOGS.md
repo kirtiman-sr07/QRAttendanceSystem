@@ -490,3 +490,9 @@
 - **What Changed**:
   - Light check-in day; carried forward the next UI & structural cleanup items (strict role separation removing HOD/Admin controls from the Teacher portal, adding the desktop Student Portal & full student profile view, structured department/class/student drill-down views, and modularizing oversized files).
 - **Status**: Logged carry-over and committed.
+
+### Session Checkpoint: Database Layer Code Split (In Progress) (Dec 15, 2026)
+- **What Changed**:
+  - Split database responsibilities under `com.qrattendance.db` into modular classes (`AttendanceRepository`, `AuthRepository`, `DatabaseConnection`, `DatabaseManager`, `DbUtil`, `SchemaInitializer`, `SessionRepository`, and `UserRepository`)[cite: 4].
+  - Deferred full testing until the remaining file splits are completed; full change details will be documented once refactoring wraps up.
+- **Status**: Database package split in progress; remaining code splits and testing queued.

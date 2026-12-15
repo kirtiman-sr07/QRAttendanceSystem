@@ -1,6 +1,5 @@
 package com.qrattendance.gui;
 
-import com.qrattendance.db.DatabaseManager;
 import com.qrattendance.server.WebServer;
 import com.qrattendance.util.AppConfig;
 import javafx.application.Application;

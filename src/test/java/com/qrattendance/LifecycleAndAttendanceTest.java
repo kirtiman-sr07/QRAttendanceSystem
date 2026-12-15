@@ -1,6 +1,5 @@
 package com.qrattendance;
 
-import com.qrattendance.db.DatabaseManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

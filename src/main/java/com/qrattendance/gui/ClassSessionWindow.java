@@ -1,7 +1,6 @@
 package com.qrattendance.gui;
 
 import com.qrattendance.analytics.ClassAnalyticsAssistant;
-import com.qrattendance.db.DatabaseManager;
 import com.qrattendance.security.QRCodeGenerator;
 import com.qrattendance.server.WebServer;
 import com.qrattendance.util.AppConfig;

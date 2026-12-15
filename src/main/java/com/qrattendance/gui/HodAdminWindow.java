@@ -1,6 +1,5 @@
 package com.qrattendance.gui;
 
-import com.qrattendance.db.DatabaseManager;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;

@@ -1,6 +1,5 @@
 package com.qrattendance.server;
 
-import com.qrattendance.db.DatabaseManager;
 import com.qrattendance.security.TokenValidator;
 import com.qrattendance.util.AppConfig;
 import io.javalin.Javalin;

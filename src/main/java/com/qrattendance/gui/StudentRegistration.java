@@ -1,6 +1,5 @@
 package com.qrattendance.gui;
 
-import com.qrattendance.db.DatabaseManager;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
