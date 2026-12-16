@@ -496,3 +496,9 @@
   - Split database responsibilities under `com.qrattendance.db` into modular classes (`AttendanceRepository`, `AuthRepository`, `DatabaseConnection`, `DatabaseManager`, `DbUtil`, `SchemaInitializer`, `SessionRepository`, and `UserRepository`)[cite: 4].
   - Deferred full testing until the remaining file splits are completed; full change details will be documented once refactoring wraps up.
 - **Status**: Database package split in progress; remaining code splits and testing queued.
+
+### Session Checkpoint: GUI Layer Modularization & View Refactoring (Dec 16, 2026)
+- **What Changed**:
+  - Split oversized GUI windows under `com.qrattendance.gui` into dedicated view and reusable component classes (`AnalyticsView`, `AppTile`, `HodAuditView`, `HodOverridesView`, `HodSessionsView`, `HodUsersView`, `LiveQrView`, `PeriodSelectorRow`, `ReportHistoryView`, `StudentDirectoryView`, and `UiStatus`)[cite: 5].
+  - Slimmed down `FacultyHomeWindow`, `ClassSessionWindow`, and `HodAdminWindow` into clean shells delegating layout and actions to modular views[cite: 5].
+- **Status**: GUI layer refactoring complete; ready for full build verification (`mvn clean test`) and end-to-end UI testing.
