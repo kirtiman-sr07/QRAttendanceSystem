@@ -502,3 +502,9 @@
   - Split oversized GUI windows under `com.qrattendance.gui` into dedicated view and reusable component classes (`AnalyticsView`, `AppTile`, `HodAuditView`, `HodOverridesView`, `HodSessionsView`, `HodUsersView`, `LiveQrView`, `PeriodSelectorRow`, `ReportHistoryView`, `StudentDirectoryView`, and `UiStatus`)[cite: 5].
   - Slimmed down `FacultyHomeWindow`, `ClassSessionWindow`, and `HodAdminWindow` into clean shells delegating layout and actions to modular views[cite: 5].
 - **Status**: GUI layer refactoring complete; ready for full build verification (`mvn clean test`) and end-to-end UI testing.
+
+### Session Checkpoint: Light Check-In / Refactor Wrap-Up Carry-Over (Dec 17, 2026)
+- **What Changed**:
+  - Light check-in day following the `db` and `gui` modularization passes.
+  - Queued full build verification (`mvn clean test`), end-to-end UI testing, and remaining role-separation updates (removing HOD/Admin access from the Teacher portal, desktop Student Portal, and structured HOD drill-down views).
+- **Status**: Logged carry-over; ready for testing and next feature pass.
