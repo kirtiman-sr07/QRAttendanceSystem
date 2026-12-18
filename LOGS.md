@@ -508,3 +508,9 @@
   - Light check-in day following the `db` and `gui` modularization passes.
   - Queued full build verification (`mvn clean test`), end-to-end UI testing, and remaining role-separation updates (removing HOD/Admin access from the Teacher portal, desktop Student Portal, and structured HOD drill-down views).
 - **Status**: Logged carry-over; ready for testing and next feature pass.
+
+### Session Checkpoint: Post-Refactor Architecture Review & Role-Flow Scoping (Dec 18, 2026)
+- **What Changed**:
+  - Reviewed the refactored `com.qrattendance.db` and `com.qrattendance.gui` package layout and mapped out remaining cleanup points before full regression testing.
+  - Scoped the next implementation pass: removing HOD/Admin navigation from Teacher screens, designing the desktop Student Portal + full-screen student profile view, and replacing flat session dumps with structured department → section → class drill-down views.
+- **Status**: Scoping complete; ready to execute clean build verification and UI role-separation updates.
